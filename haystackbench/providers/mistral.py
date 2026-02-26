@@ -7,10 +7,16 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _MISTRAL_MODELS = [
-    ModelInfo("mistral-large-latest", "Mistral Large", 128000, True, 3.00, 9.00),
-    ModelInfo("mistral-medium-latest", "Mistral Medium", 128000, True, 2.75, 8.10),
-    ModelInfo("mistral-small-latest", "Mistral Small", 128000, True, 0.20, 0.60),
-    ModelInfo("open-mistral-7b", "Mistral 7B", 32000, True, 0.25, 0.25),
+    # Premier models
+    ModelInfo("mistral-large-latest", "Mistral Large 3", 128000, True, 2.00, 6.00),
+    ModelInfo("mistral-medium-latest", "Mistral Medium 3.1", 128000, True, 0.40, 2.00),
+    ModelInfo("codestral-latest", "Codestral", 256000, True, 0.30, 0.90),
+    # Efficient models
+    ModelInfo("mistral-small-latest", "Mistral Small 3.2", 128000, True, 0.10, 0.30),
+    ModelInfo("open-mistral-nemo", "Mistral Nemo", 128000, True, 0.15, 0.15),
+    # Reasoning models
+    ModelInfo("magistral-medium-latest", "Magistral Medium", 40000, True, 2.00, 5.00),
+    ModelInfo("magistral-small-latest", "Magistral Small", 40000, True, 0.50, 1.50),
 ]
 
 class MistralProvider(BaseProvider):

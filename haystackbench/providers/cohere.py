@@ -7,9 +7,11 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _COHERE_MODELS = [
-    ModelInfo("command-r-plus", "Command R+", 128000, True, 2.50, 10.00),
-    ModelInfo("command-r", "Command R", 128000, True, 0.15, 0.60),
+    # Current generation
+    ModelInfo("command-a-03-2025", "Command A", 256000, True, 2.50, 10.00),
     ModelInfo("command-r-plus-08-2024", "Command R+ (Aug 2024)", 128000, True, 2.50, 10.00),
+    ModelInfo("command-r-08-2024", "Command R (Aug 2024)", 128000, True, 0.15, 0.60),
+    ModelInfo("command-r7b-12-2024", "Command R7B", 128000, True, 0.0375, 0.15),
 ]
 
 class CohereProvider(BaseProvider):

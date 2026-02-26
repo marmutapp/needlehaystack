@@ -189,29 +189,59 @@ class ExperimentResult:
 
 _COST_PER_1M_TOKENS: dict[str, tuple[float, float]] = {
     # (prompt_cost, completion_cost) per 1M tokens
-    "claude-3-haiku-20240307": (0.25, 1.25),
-    "claude-3-haiku": (0.25, 1.25),
-    "claude-3-5-haiku-20241022": (0.80, 4.00),
-    "claude-3-5-haiku": (0.80, 4.00),
-    "claude-3-sonnet-20240229": (3.00, 15.00),
-    "claude-3-sonnet": (3.00, 15.00),
-    "claude-3-5-sonnet-20241022": (3.00, 15.00),
-    "claude-3-5-sonnet": (3.00, 15.00),
-    "claude-3-opus-20240229": (15.00, 75.00),
-    "claude-3-opus": (15.00, 75.00),
+    # Anthropic — Claude 4
+    "claude-opus-4-6": (5.00, 25.00),
+    "claude-sonnet-4-6": (3.00, 15.00),
+    "claude-haiku-4-5-20251001": (1.00, 5.00),
+    "claude-sonnet-4-20250514": (3.00, 15.00),
+    "claude-opus-4-20250514": (15.00, 75.00),
+    # Anthropic — Claude 3.x
     "claude-3-7-sonnet-20250219": (3.00, 15.00),
+    "claude-3-5-sonnet-20241022": (3.00, 15.00),
+    "claude-3-5-haiku-20241022": (0.80, 4.00),
+    "claude-3-opus-20240229": (15.00, 75.00),
+    "claude-3-sonnet-20240229": (3.00, 15.00),
+    "claude-3-haiku-20240307": (0.25, 1.25),
+    # OpenAI — GPT-4.1 family
+    "gpt-4.1": (2.00, 8.00),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4.1-nano": (0.10, 0.40),
+    # OpenAI — GPT-4o family
     "gpt-4o": (2.50, 10.00),
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4-turbo": (10.00, 30.00),
-    "gpt-4.1": (2.00, 8.00),
+    # OpenAI — o-series reasoning
+    "o3": (2.00, 8.00),
     "o3-mini": (1.10, 4.40),
-    "gemini-1.5-pro": (3.50, 10.50),
-    "gemini-1.5-flash": (0.075, 0.30),
+    "o4-mini": (1.10, 4.40),
+    "o1": (15.00, 60.00),
+    # Google — Gemini 2.5
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
+    # Google — Gemini 2.0
     "gemini-2.0-flash": (0.10, 0.40),
-    "mistral-large": (3.00, 9.00),
-    "mistral-medium": (2.75, 8.10),
-    "command-r": (0.15, 0.60),
-    "command-r-plus": (2.50, 10.00),
+    "gemini-2.0-flash-lite": (0.075, 0.30),
+    # Mistral
+    "mistral-large-latest": (2.00, 6.00),
+    "mistral-medium-latest": (0.40, 2.00),
+    "mistral-small-latest": (0.10, 0.30),
+    "codestral-latest": (0.30, 0.90),
+    "open-mistral-nemo": (0.15, 0.15),
+    "magistral-medium-latest": (2.00, 5.00),
+    "magistral-small-latest": (0.50, 1.50),
+    # Cohere
+    "command-a-03-2025": (2.50, 10.00),
+    "command-r-plus-08-2024": (2.50, 10.00),
+    "command-r-08-2024": (0.15, 0.60),
+    "command-r7b-12-2024": (0.0375, 0.15),
+    # Groq-hosted
+    "meta-llama/llama-4-scout-17b-16e-instruct": (0.11, 0.34),
+    "meta-llama/llama-4-maverick-17b-128e-instruct": (0.20, 0.60),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+    "llama-3.1-8b-instant": (0.05, 0.08),
+    "qwen/qwen3-32b": (0.29, 0.59),
+    "moonshotai/kimi-k2-instruct-0905": (1.00, 3.00),
 }
 
 _DEFAULT_COST = (1.00, 4.00)  # Fallback if model not in table

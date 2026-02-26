@@ -10,11 +10,17 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _OPENAI_MODELS = [
+    # GPT-4.1 family (1M context)
+    ModelInfo("gpt-4.1", "GPT-4.1", 1047576, True, 2.00, 8.00),
+    ModelInfo("gpt-4.1-mini", "GPT-4.1 Mini", 1047576, True, 0.40, 1.60),
+    ModelInfo("gpt-4.1-nano", "GPT-4.1 Nano", 1047576, True, 0.10, 0.40),
+    # GPT-4o family (128K context)
     ModelInfo("gpt-4o", "GPT-4o", 128000, True, 2.50, 10.00),
     ModelInfo("gpt-4o-mini", "GPT-4o Mini", 128000, True, 0.15, 0.60),
-    ModelInfo("gpt-4-turbo", "GPT-4 Turbo", 128000, True, 10.00, 30.00),
-    ModelInfo("gpt-4.1", "GPT-4.1", 128000, True, 2.00, 8.00),
-    ModelInfo("o3-mini", "o3-mini", 128000, True, 1.10, 4.40),
+    # o-series reasoning models (200K context)
+    ModelInfo("o3", "o3", 200000, True, 2.00, 8.00),
+    ModelInfo("o3-mini", "o3-mini", 200000, True, 1.10, 4.40),
+    ModelInfo("o4-mini", "o4-mini", 200000, True, 1.10, 4.40),
 ]
 
 

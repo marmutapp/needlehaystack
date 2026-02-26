@@ -7,8 +7,11 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _GOOGLE_MODELS = [
-    ModelInfo("gemini-1.5-pro", "Gemini 1.5 Pro", 1000000, True, 3.50, 10.50),
-    ModelInfo("gemini-1.5-flash", "Gemini 1.5 Flash", 1000000, True, 0.075, 0.30),
+    # Gemini 2.5 series (current generation, 1M context)
+    ModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro", 1000000, True, 1.25, 10.00),
+    ModelInfo("gemini-2.5-flash", "Gemini 2.5 Flash", 1000000, True, 0.30, 2.50),
+    ModelInfo("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 1000000, True, 0.10, 0.40),
+    # Gemini 2.0 series (retiring June 2026, 1M context)
     ModelInfo("gemini-2.0-flash", "Gemini 2.0 Flash", 1000000, True, 0.10, 0.40),
     ModelInfo("gemini-2.0-flash-lite", "Gemini 2.0 Flash Lite", 1000000, True, 0.075, 0.30),
 ]
