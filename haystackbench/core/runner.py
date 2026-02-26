@@ -189,8 +189,12 @@ class ExperimentResult:
 
 _COST_PER_1M_TOKENS: dict[str, tuple[float, float]] = {
     # (prompt_cost, completion_cost) per 1M tokens
+    "claude-3-haiku-20240307": (0.25, 1.25),
+    "claude-3-haiku": (0.25, 1.25),
     "claude-3-5-haiku-20241022": (0.80, 4.00),
     "claude-3-5-haiku": (0.80, 4.00),
+    "claude-3-sonnet-20240229": (3.00, 15.00),
+    "claude-3-sonnet": (3.00, 15.00),
     "claude-3-5-sonnet-20241022": (3.00, 15.00),
     "claude-3-5-sonnet": (3.00, 15.00),
     "claude-3-opus-20240229": (15.00, 75.00),
@@ -591,6 +595,11 @@ class TestRunner:
             method=scoring_method,
         )
 
+        # Capture needle details for result inspection
+        needle_texts = [n.text for n in needles]
+        expected_str = expected if isinstance(expected, str) else ", ".join(str(e) for e in expected)
+        injection_depths = [f"{pt.actual_depth:.0%}" for pt in document.injection_points]
+
         return ResultRecord(
             experiment_id=exp_id,
             cell=cell,
@@ -600,7 +609,12 @@ class TestRunner:
             prompt_tokens=response.prompt_tokens,
             completion_tokens=response.completion_tokens,
             latency_ms=latency_ms if response is not None else 0,
-            metadata={"evaluation_explanation": eval_result.explanation},
+            metadata={
+                "evaluation_explanation": eval_result.explanation,
+                "needle_texts": needle_texts,
+                "expected_answer": expected_str,
+                "actual_depths": injection_depths,
+            },
         )
 
     # ──────────────────────────────────────────────────────────

@@ -394,9 +394,11 @@ def results_list() -> None:
 @results_app.command("show")
 def results_show(
     experiment_id: str = typer.Argument(..., help="Experiment ID"),
+    detail: bool = typer.Option(False, "--detail", "-d", help="Show per-cell needle/response detail"),
 ) -> None:
     """Show a summary of experiment results."""
     async def _show() -> None:
+        import json as _json
         from haystackbench.storage.results import ResultStore
         store = ResultStore()
         await store.init_db()
@@ -409,24 +411,100 @@ def results_show(
             console.print("[dim]No results yet.[/dim]")
             return
         models = sorted({r["model"] for r in results})
+
         console.print(Panel.fit(
             f"[bold]Name:[/bold] {exp['name']}\n"
             f"[bold]Status:[/bold] {exp['status']}\n"
             f"[bold]Cells:[/bold] {exp['completed_cells']}/{exp['total_cells']}",
             title=f"Experiment {experiment_id[:16]}",
         ))
-        table = Table(title="Results by Model")
-        table.add_column("Model")
-        table.add_column("Accuracy", justify="right")
-        table.add_column("Correct", justify="right")
-        table.add_column("Avg Latency", justify="right")
+
+        # Summary table
+        summary = Table(title="Summary by Model", show_lines=True)
+        summary.add_column("Model")
+        summary.add_column("Accuracy", justify="right")
+        summary.add_column("Correct", justify="right")
+        summary.add_column("Avg Latency", justify="right")
+        summary.add_column("Tokens (in/out)", justify="right")
         for m in models:
             mr = [r for r in results if r["model"] == m]
             acc = sum(r["score"] for r in mr) / len(mr)
             correct = sum(1 for r in mr if r.get("is_correct"))
             avg_lat = sum(r.get("latency_ms", 0) for r in mr) / len(mr)
-            table.add_row(m, f"{acc:.1%}", f"{correct}/{len(mr)}", f"{avg_lat:.0f}ms")
-        console.print(table)
+            avg_in = int(sum(r.get("prompt_tokens", 0) for r in mr) / len(mr))
+            avg_out = int(sum(r.get("completion_tokens", 0) for r in mr) / len(mr))
+            summary.add_row(
+                m,
+                f"{acc:.1%}",
+                f"{correct}/{len(mr)}",
+                f"{avg_lat:.0f}ms",
+                f"{avg_in:,} / {avg_out:,}",
+            )
+        console.print(summary)
+
+        # Per-cell detail table
+        cell_table = Table(title="Per-Cell Results", show_lines=True)
+        cell_table.add_column("ctx", justify="right")
+        cell_table.add_column("depth", justify="right")
+        cell_table.add_column("", justify="center")  # pass/fail icon
+        cell_table.add_column("Needle (injected at)", no_wrap=False)
+        cell_table.add_column("Expected", no_wrap=False)
+        cell_table.add_column("Model Response", no_wrap=False)
+        cell_table.add_column("Latency", justify="right")
+
+        for r in sorted(results, key=lambda x: (x.get("context_length", 0), x.get("depth_percent", 0))):
+            meta = {}
+            if r.get("metadata_json"):
+                try:
+                    meta = _json.loads(r["metadata_json"])
+                except Exception:
+                    pass
+
+            needles = meta.get("needle_texts", [])
+            needle_str = " | ".join(needles) if needles else "[dim]n/a[/dim]"
+            if len(needle_str) > 80:
+                needle_str = needle_str[:77] + "…"
+
+            depths_str = ", ".join(meta.get("actual_depths", []))
+            needle_col = f"{needle_str}\n[dim]injected at: {depths_str}[/dim]" if depths_str else needle_str
+
+            expected = meta.get("expected_answer", "[dim]n/a[/dim]")
+            response = r.get("response_text", "") or ""
+            if len(response) > 80:
+                response = response[:77] + "…"
+
+            icon = "[green]✓[/green]" if r.get("is_correct") else "[red]✗[/red]"
+            ctx_k = f"{r.get('context_length', 0) // 1024}K"
+            depth_pct = f"{r.get('depth_percent', 0):.0%}"
+            lat = f"{r.get('latency_ms', 0)}ms"
+
+            cell_table.add_row(ctx_k, depth_pct, icon, needle_col, expected, response, lat)
+
+        console.print(cell_table)
+
+        if detail:
+            # Full detail dump for failures
+            failures = [r for r in results if not r.get("is_correct")]
+            if failures:
+                console.print(f"\n[bold red]Failures ({len(failures)}):[/bold red]")
+                for r in failures:
+                    meta = {}
+                    if r.get("metadata_json"):
+                        try:
+                            meta = _json.loads(r["metadata_json"])
+                        except Exception:
+                            pass
+                    console.print(Panel(
+                        f"[bold]ctx:[/bold] {r.get('context_length')}  "
+                        f"[bold]depth:[/bold] {r.get('depth_percent'):.0%}  "
+                        f"[bold]tokens:[/bold] {r.get('prompt_tokens'):,} in / {r.get('completion_tokens'):,} out\n\n"
+                        f"[bold]Needle:[/bold] {chr(10).join(meta.get('needle_texts', ['n/a']))}\n\n"
+                        f"[bold]Expected:[/bold] {meta.get('expected_answer', 'n/a')}\n\n"
+                        f"[bold]Response:[/bold] {r.get('response_text', '')}\n\n"
+                        f"[bold]Explanation:[/bold] {meta.get('evaluation_explanation', 'n/a')}",
+                        title=f"[red]✗ {r.get('model')} ctx={r.get('context_length')} depth={r.get('depth_percent'):.0%}[/red]",
+                        border_style="red",
+                    ))
 
     asyncio.run(_show())
 
