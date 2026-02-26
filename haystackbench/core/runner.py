@@ -461,7 +461,14 @@ class TestRunner:
             except Exception as e:
                 last_error = e
                 # Don't retry on non-transient errors
-                if "invalid_api_key" in str(e).lower() or "401" in str(e):
+                err_str = str(e).lower()
+                if (
+                    "invalid_api_key" in err_str
+                    or "401" in str(e)
+                    or isinstance(e, ImportError)
+                    or "not installed" in err_str
+                    or "modulenotfounderror" in type(e).__name__.lower()
+                ):
                     break
 
         # All retries exhausted
@@ -612,6 +619,9 @@ class TestRunner:
         return (prompt_tok * prompt_cost + completion_tok * completion_cost) / 1_000_000
 
     def _estimate_cell_cost_from_result(self, result: ResultRecord) -> float:
+        # Failed cells (error set, no tokens used) contribute $0
+        if result.error and result.prompt_tokens == 0:
+            return 0.0
         if result.prompt_tokens == 0:
             return self._estimate_cell_cost(result.cell)
         prompt_cost, completion_cost = _get_model_cost(result.model)
