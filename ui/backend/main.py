@@ -8,9 +8,14 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+_FRONTEND_BUILD = Path(__file__).parent.parent / "frontend" / "build"
 
 from ui.backend.routes import models as models_router
 from ui.backend.routes import tests as tests_router
@@ -78,3 +83,16 @@ async def value_error_handler(request: object, exc: ValueError) -> JSONResponse:
 async def general_error_handler(request: object, exc: Exception) -> JSONResponse:
     logger.exception("Unhandled error: %s", exc)
     return JSONResponse(status_code=500, content={"error": "Internal server error"})
+
+
+# Serve built SvelteKit frontend (must come after API routes)
+if _FRONTEND_BUILD.exists():
+    app.mount("/_app", StaticFiles(directory=str(_FRONTEND_BUILD / "_app")), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_frontend(full_path: str) -> FileResponse:
+        """Serve the SvelteKit SPA for all non-API routes."""
+        candidate = _FRONTEND_BUILD / full_path
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_FRONTEND_BUILD / "index.html"))
