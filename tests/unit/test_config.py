@@ -81,7 +81,7 @@ class TestExperimentConfig:
             context_lengths=[4096, 8192],
             depth_percents=[0.0, 1.0],
         )
-        yaml_str = yaml.dump(config.model_dump())
+        yaml_str = yaml.dump(config.model_dump(mode="json"))
         loaded = ExperimentConfig(**yaml.safe_load(yaml_str))
         assert loaded.name == "YAML Test"
         assert loaded.task_type == TaskType.M_RT
