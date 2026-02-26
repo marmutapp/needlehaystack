@@ -10,17 +10,18 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _OPENAI_MODELS = [
-    # GPT-4.1 family (1M context)
-    ModelInfo("gpt-4.1", "GPT-4.1", 1047576, True, 2.00, 8.00),
-    ModelInfo("gpt-4.1-mini", "GPT-4.1 Mini", 1047576, True, 0.40, 1.60),
-    ModelInfo("gpt-4.1-nano", "GPT-4.1 Nano", 1047576, True, 0.10, 0.40),
-    # GPT-4o family (128K context)
-    ModelInfo("gpt-4o", "GPT-4o", 128000, True, 2.50, 10.00),
-    ModelInfo("gpt-4o-mini", "GPT-4o Mini", 128000, True, 0.15, 0.60),
-    # o-series reasoning models (200K context)
-    ModelInfo("o3", "o3", 200000, True, 2.00, 8.00),
-    ModelInfo("o3-mini", "o3-mini", 200000, True, 1.10, 4.40),
-    ModelInfo("o4-mini", "o4-mini", 200000, True, 1.10, 4.40),
+    # GPT-5 family — active as of Feb 2026 (400K context)
+    ModelInfo("gpt-5.2-pro", "GPT-5.2 Pro", 400000, True, 21.00, 168.00),
+    ModelInfo("gpt-5.2", "GPT-5.2", 400000, True, 1.75, 14.00),
+    ModelInfo("gpt-5.1", "GPT-5.1", 272000, True, 1.25, 10.00),
+    ModelInfo("gpt-5", "GPT-5", 400000, True, 1.25, 10.00),
+    ModelInfo("gpt-5-mini", "GPT-5 Mini", 400000, True, 0.25, 2.00),
+    ModelInfo("gpt-5-nano", "GPT-5 Nano", 400000, True, 0.05, 0.40),
+    # Legacy (retiring from ChatGPT Feb 2026 but may remain in API)
+    ModelInfo("gpt-4.1", "GPT-4.1 (legacy)", 1047576, True, 2.00, 8.00),
+    ModelInfo("gpt-4o", "GPT-4o (legacy)", 128000, True, 2.50, 10.00),
+    ModelInfo("o4-mini", "o4-mini (legacy)", 200000, True, 1.10, 4.40),
+    ModelInfo("o3", "o3 (legacy)", 200000, True, 2.00, 8.00),
 ]
 
 

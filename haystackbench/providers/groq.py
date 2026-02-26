@@ -7,15 +7,15 @@ from haystackbench.providers.base import BaseProvider, ModelInfo, ProviderRespon
 logger = logging.getLogger(__name__)
 
 _GROQ_MODELS = [
-    # Llama 4 series
-    ModelInfo("meta-llama/llama-4-scout-17b-16e-instruct", "Llama 4 Scout 17B", 128000, True, 0.11, 0.34),
-    ModelInfo("meta-llama/llama-4-maverick-17b-128e-instruct", "Llama 4 Maverick 17B", 128000, True, 0.20, 0.60),
-    # Llama 3.x series
-    ModelInfo("llama-3.3-70b-versatile", "Llama 3.3 70B", 128000, True, 0.59, 0.79),
-    ModelInfo("llama-3.1-8b-instant", "Llama 3.1 8B", 128000, True, 0.05, 0.08),
-    # Other hosted models
-    ModelInfo("qwen/qwen3-32b", "Qwen3 32B", 131000, True, 0.29, 0.59),
+    # Hosted models on Groq LPU (as of Feb 2026)
     ModelInfo("moonshotai/kimi-k2-instruct-0905", "Kimi K2", 256000, True, 1.00, 3.00),
+    ModelInfo("llama-3.3-70b-versatile", "Llama 3.3 70B", 128000, True, 0.59, 0.79),
+    ModelInfo("qwen/qwen3-32b", "Qwen3 32B", 131000, True, 0.29, 0.59),
+    ModelInfo("openai/gpt-oss-120b", "GPT OSS 120B", 128000, True, 0.15, 0.60),
+    ModelInfo("meta-llama/llama-4-maverick-17b-128e-instruct", "Llama 4 Maverick 17B", 128000, True, 0.20, 0.60),
+    ModelInfo("openai/gpt-oss-20b", "GPT OSS 20B", 128000, True, 0.075, 0.30),
+    ModelInfo("meta-llama/llama-4-scout-17b-16e-instruct", "Llama 4 Scout 17B", 128000, True, 0.11, 0.34),
+    ModelInfo("llama-3.1-8b-instant", "Llama 3.1 8B Instant", 128000, True, 0.05, 0.08),
 ]
 
 class GroqProvider(BaseProvider):

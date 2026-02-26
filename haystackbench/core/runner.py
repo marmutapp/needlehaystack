@@ -188,60 +188,69 @@ class ExperimentResult:
 # ──────────────────────────────────────────────────────────────
 
 _COST_PER_1M_TOKENS: dict[str, tuple[float, float]] = {
-    # (prompt_cost, completion_cost) per 1M tokens
-    # Anthropic — Claude 4
+    # (prompt_cost, completion_cost) per 1M tokens — verified Feb 2026
+    # Anthropic — active Claude 4.x
     "claude-opus-4-6": (5.00, 25.00),
+    "claude-opus-4-5-20251101": (5.00, 25.00),
     "claude-sonnet-4-6": (3.00, 15.00),
+    "claude-sonnet-4-5-20250929": (3.00, 15.00),
     "claude-haiku-4-5-20251001": (1.00, 5.00),
+    # Anthropic — legacy Claude 4.x / 3.x
     "claude-sonnet-4-20250514": (3.00, 15.00),
     "claude-opus-4-20250514": (15.00, 75.00),
-    # Anthropic — Claude 3.x
     "claude-3-7-sonnet-20250219": (3.00, 15.00),
-    "claude-3-5-sonnet-20241022": (3.00, 15.00),
     "claude-3-5-haiku-20241022": (0.80, 4.00),
-    "claude-3-opus-20240229": (15.00, 75.00),
-    "claude-3-sonnet-20240229": (3.00, 15.00),
+    "claude-3-5-sonnet-20241022": (3.00, 15.00),
     "claude-3-haiku-20240307": (0.25, 1.25),
-    # OpenAI — GPT-4.1 family
+    # OpenAI — GPT-5 family (active Feb 2026)
+    "gpt-5.2-pro": (21.00, 168.00),
+    "gpt-5.2": (1.75, 14.00),
+    "gpt-5.1": (1.25, 10.00),
+    "gpt-5": (1.25, 10.00),
+    "gpt-5-mini": (0.25, 2.00),
+    "gpt-5-nano": (0.05, 0.40),
+    # OpenAI — legacy (may still be in API)
     "gpt-4.1": (2.00, 8.00),
-    "gpt-4.1-mini": (0.40, 1.60),
-    "gpt-4.1-nano": (0.10, 0.40),
-    # OpenAI — GPT-4o family
     "gpt-4o": (2.50, 10.00),
-    "gpt-4o-mini": (0.15, 0.60),
-    "gpt-4-turbo": (10.00, 30.00),
-    # OpenAI — o-series reasoning
+    "o4-mini": (1.10, 4.40),
     "o3": (2.00, 8.00),
     "o3-mini": (1.10, 4.40),
-    "o4-mini": (1.10, 4.40),
-    "o1": (15.00, 60.00),
-    # Google — Gemini 2.5
+    # Google — Gemini 3.x preview
+    "gemini-3.1-pro-preview": (2.00, 12.00),
+    "gemini-3-pro-preview": (2.00, 12.00),
+    "gemini-3-flash-preview": (0.50, 3.00),
+    # Google — Gemini 2.5 GA
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-flash-lite": (0.10, 0.40),
-    # Google — Gemini 2.0
+    # Google — Gemini 2.0 (retiring June 2026)
     "gemini-2.0-flash": (0.10, 0.40),
-    "gemini-2.0-flash-lite": (0.075, 0.30),
-    # Mistral
-    "mistral-large-latest": (2.00, 6.00),
+    "gemini-2.0-flash-lite": (0.10, 0.40),
+    # Mistral (updated pricing Feb 2026)
+    "mistral-large-latest": (0.50, 1.50),
     "mistral-medium-latest": (0.40, 2.00),
-    "mistral-small-latest": (0.10, 0.30),
+    "devstral-medium": (0.40, 2.00),
     "codestral-latest": (0.30, 0.90),
-    "open-mistral-nemo": (0.15, 0.15),
+    "devstral-small": (0.10, 0.30),
+    "mistral-small-latest": (0.06, 0.18),
+    "ministral-3b-latest": (0.04, 0.04),
     "magistral-medium-latest": (2.00, 5.00),
     "magistral-small-latest": (0.50, 1.50),
     # Cohere
     "command-a-03-2025": (2.50, 10.00),
+    "command-a-reasoning-03-2025": (2.50, 10.00),
     "command-r-plus-08-2024": (2.50, 10.00),
     "command-r-08-2024": (0.15, 0.60),
     "command-r7b-12-2024": (0.0375, 0.15),
-    # Groq-hosted
-    "meta-llama/llama-4-scout-17b-16e-instruct": (0.11, 0.34),
-    "meta-llama/llama-4-maverick-17b-128e-instruct": (0.20, 0.60),
-    "llama-3.3-70b-versatile": (0.59, 0.79),
-    "llama-3.1-8b-instant": (0.05, 0.08),
-    "qwen/qwen3-32b": (0.29, 0.59),
+    # Groq-hosted (LPU inference)
     "moonshotai/kimi-k2-instruct-0905": (1.00, 3.00),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+    "qwen/qwen3-32b": (0.29, 0.59),
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "meta-llama/llama-4-maverick-17b-128e-instruct": (0.20, 0.60),
+    "openai/gpt-oss-20b": (0.075, 0.30),
+    "meta-llama/llama-4-scout-17b-16e-instruct": (0.11, 0.34),
+    "llama-3.1-8b-instant": (0.05, 0.08),
 }
 
 _DEFAULT_COST = (1.00, 4.00)  # Fallback if model not in table
