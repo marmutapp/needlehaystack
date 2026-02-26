@@ -23,14 +23,15 @@ from haystackbench.config.schema import (
 
 def _base_s_rt_config(**overrides: object) -> ExperimentConfig:
     """Create a base S-RT config."""
-    return ExperimentConfig(
-        name="S-RT Benchmark",
-        task_type=TaskType.S_RT,
-        needle_config=NeedleConfig(),
-        haystack_config=HaystackConfig(source=HaystackSource.PAUL_GRAHAM),
-        scoring=ScoringConfig(method=ScoringMethod.SUBSTRING),
-        **overrides,
-    )
+    defaults: dict[str, object] = {
+        "name": "S-RT Benchmark",
+        "task_type": TaskType.S_RT,
+        "needle_config": NeedleConfig(),
+        "haystack_config": HaystackConfig(source=HaystackSource.PAUL_GRAHAM),
+        "scoring": ScoringConfig(method=ScoringMethod.SUBSTRING),
+    }
+    defaults.update(overrides)
+    return ExperimentConfig(**defaults)
 
 
 PRESET_REGISTRY: dict[str, ExperimentConfig] = {
