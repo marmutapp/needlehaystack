@@ -1,0 +1,103 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "haystackbench"
+version = "0.1.0"
+description = "A comprehensive, flexible NIAH evaluation framework for LLMs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "HaystackBench Contributors" },
+]
+keywords = ["llm", "evaluation", "benchmark", "niah", "long-context", "needle-haystack"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+]
+
+dependencies = [
+    "pydantic>=2.0",
+    "aiosqlite>=0.19",
+    "tiktoken>=0.5",
+    "keyring>=24.0",
+    "httpx>=0.25",
+    "rich>=13.0",
+    "typer>=0.9",
+    "pyyaml>=6.0",
+    "matplotlib>=3.7",
+    "seaborn>=0.12",
+    "numpy>=1.24",
+    "python-dateutil>=2.8",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.40.0"]
+openai = ["openai>=1.0"]
+google = ["google-generativeai>=0.8"]
+mistral = ["mistralai>=1.0"]
+cohere = ["cohere>=5.0"]
+groq = ["groq>=0.9"]
+semantic = ["sentence-transformers>=2.2"]
+ui = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "websockets>=12.0", "python-multipart>=0.0.9"]
+all = [
+    "haystackbench[anthropic,openai,google,mistral,cohere,groq,semantic,ui]",
+]
+dev = [
+    "pytest>=7.4",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=4.1",
+    "mypy>=1.8",
+    "ruff>=0.2",
+    "black>=24.0",
+    "httpx>=0.25",  # for FastAPI test client
+]
+
+[project.scripts]
+haystackbench = "haystackbench.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/YOUR_ORG/haystackbench"
+Documentation = "https://haystackbench.readthedocs.io"
+Repository = "https://github.com/YOUR_ORG/haystackbench"
+Issues = "https://github.com/YOUR_ORG/haystackbench/issues"
+Changelog = "https://github.com/YOUR_ORG/haystackbench/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["haystackbench"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "--cov=haystackbench --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+source = ["haystackbench"]
+omit = ["*/tests/*", "*/test_*"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "PT", "SIM", "TCH"]
+ignore = ["E501"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312"]

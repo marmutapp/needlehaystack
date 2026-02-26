@@ -1,0 +1,80 @@
+"""HaystackBench FastAPI web application.
+
+Run with: uvicorn ui.backend.main:app --host 127.0.0.1 --port 8080
+Or via:   haystackbench serve
+"""
+from __future__ import annotations
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from ui.backend.routes import models as models_router
+from ui.backend.routes import tests as tests_router
+from ui.backend.routes import results as results_router
+from ui.backend.routes import haystacks as haystacks_router
+from ui.backend.websocket import router as ws_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Initialize services on startup, clean up on shutdown."""
+    from haystackbench.storage.results import ResultStore
+    from haystackbench.storage.credentials import CredentialStore
+    from haystackbench.storage.cache import ResponseCache
+
+    result_store = ResultStore()
+    await result_store.init_db()
+
+    app.state.result_store = result_store
+    app.state.credential_store = CredentialStore()
+    app.state.response_cache = ResponseCache()
+    app.state.active_experiments: dict = {}
+
+    logger.info("HaystackBench backend started")
+    yield
+    logger.info("HaystackBench backend shutting down")
+
+
+app = FastAPI(
+    title="HaystackBench API",
+    description="NIAH evaluation framework REST API",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(models_router.router, prefix="/api/providers", tags=["providers"])
+app.include_router(tests_router.router, prefix="/api/experiments", tags=["experiments"])
+app.include_router(results_router.router, prefix="/api/results", tags=["results"])
+app.include_router(haystacks_router.router, prefix="/api/haystacks", tags=["haystacks"])
+app.include_router(ws_router, tags=["websocket"])
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    """Health check endpoint."""
+    return {"status": "ok", "version": "0.1.0"}
+
+
+@app.exception_handler(ValueError)
+async def value_error_handler(request: object, exc: ValueError) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.exception_handler(Exception)
+async def general_error_handler(request: object, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error: %s", exc)
+    return JSONResponse(status_code=500, content={"error": "Internal server error"})

@@ -1,0 +1,48 @@
+# HaystackBench Example Experiment Configuration
+# Run with: haystackbench run --config experiments/example.yaml
+
+name: "Example — S-RT Quick Test"
+description: "Quick single-needle retrieval test on one model"
+
+task_type: s_rt
+
+# Context lengths to test (in tokens)
+context_lengths: [4096, 8192, 32768]
+
+# Needle depth positions (0.0 = start, 1.0 = end)
+depth_percents: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+# Number of needles (for M-RT/M-RS tasks)
+num_needles: [1]
+
+# Trials per cell (use 3+ for publication quality)
+trials_per_cell: 1
+
+# Needle configuration
+needle_config:
+  needle_type: synthetic_abstract
+  domain: general
+
+# Haystack configuration
+haystack_config:
+  source: paul_graham
+  language: en
+  padding_strategy: repeat
+
+# Models to test
+models:
+  - provider: anthropic
+    model: claude-3-5-haiku-20241022
+    temperature: 0.0
+    max_tokens: 256
+
+# Scoring configuration
+scoring:
+  method: substring
+
+# Execution settings
+max_concurrency: 5
+timeout_seconds: 60
+retry_attempts: 3
+cache_responses: true
+resume_from_checkpoint: true

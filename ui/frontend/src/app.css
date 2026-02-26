@@ -1,0 +1,69 @@
+@import 'tailwindcss/base';
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --color-bg: #1a1f36;
+  --color-card: #252b48;
+  --color-accent: #4361ee;
+  --color-success: #2dc653;
+  --color-danger: #e63946;
+  --color-warning: #f4a261;
+  --color-text: #e8ecf0;
+  --color-muted: #6b7280;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+.card {
+  background: var(--color-card);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: opacity 0.15s;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-primary:hover { opacity: 0.9; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-text);
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255,255,255,0.1);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-ghost:hover { background: rgba(255,255,255,0.05); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge-success { background: rgba(45, 198, 83, 0.15); color: var(--color-success); }
+.badge-danger { background: rgba(230, 57, 70, 0.15); color: var(--color-danger); }
+.badge-warning { background: rgba(244, 162, 97, 0.15); color: var(--color-warning); }
+.badge-info { background: rgba(67, 97, 238, 0.15); color: var(--color-accent); }
