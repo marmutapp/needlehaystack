@@ -651,6 +651,15 @@ def serve(
         )
         raise typer.Exit(1)
 
+    import sys
+    from pathlib import Path as _Path
+
+    # Ensure project root is on sys.path so `ui.backend.main` is importable
+    # regardless of the working directory the command is invoked from.
+    project_root = str(_Path(__file__).parent.parent)
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
     console.print(Panel.fit(
         f"[bold green]HaystackBench Web UI[/bold green]\n"
         f"Open: [bold cyan]http://{host}:{port}[/bold cyan]",
@@ -658,7 +667,7 @@ def serve(
     ))
 
     uvicorn.run(
-        "haystackbench.ui.backend.main:app",
+        "ui.backend.main:app",
         host=host,
         port=port,
         reload=reload,
