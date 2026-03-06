@@ -24,6 +24,18 @@ class MultiRetrievalTask(BaseTask):
         document: "InjectedDocument",
         needles: list["Needle"],
     ) -> str:
+        # Custom needles have no entity — build a numbered-list style prompt
+        if not needles[0].entity:
+            items = "\n".join(
+                f"{i + 1}. {n.question or n.text[:100]}"
+                for i, n in enumerate(needles)
+            )
+            return (
+                f"<document>\n{document.text}\n</document>\n\n"
+                f"Based solely on the document above, find the value stated for "
+                f"each of the following:\n{items}\n"
+                f"Format: one value per line, in the same order as listed above."
+            )
         attrs = list({n.attribute for n in needles})
         attr_str = attrs[0] if len(attrs) == 1 else "attribute"
         entities_str = ", ".join(n.entity for n in needles)
@@ -59,12 +71,7 @@ class MultiRetrievalTask(BaseTask):
         )
 
     def compute_depths(self, injector: "Injector", num_needles: int, base_depth: float) -> list[float]:
-        dist = self.config.depth_distribution if hasattr(self.config, "depth_distribution") else "uniform"
-        if dist == "random":
-            return injector.compute_depths_random(num_needles)
-        elif dist == "bookends":
-            return injector.compute_depths_bookends(num_needles)
-        return injector.compute_depths_uniform(num_needles)
+        return super().compute_depths(injector, num_needles, base_depth)
 
     @property
     def default_scoring_method(self) -> str:

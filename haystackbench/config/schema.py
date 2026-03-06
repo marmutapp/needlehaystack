@@ -49,10 +49,16 @@ class HaystackSource(str, enum.Enum):
 
 
 class DepthDistribution(str, enum.Enum):
-    """How to distribute needle depths in multi-needle tasks."""
+    """How to distribute needle depths in multi-needle tasks.
+
+    uniform  — spread evenly across the whole document (depth sweep ignored)
+    centered — spread evenly *around* each depth sweep value (depth is used)
+    random   — place at random positions (depth sweep ignored)
+    bookends — first near start, last near end (depth sweep ignored)
+    """
     UNIFORM = "uniform"
+    CENTERED = "centered"
     RANDOM = "random"
-    CLUSTERED = "clustered"
     BOOKENDS = "bookends"
 
 
@@ -71,6 +77,18 @@ class ReasoningType(str, enum.Enum):
     MEAN = "mean"
     CONDITIONAL = "conditional"
     CHAIN = "chain"
+
+
+class CustomNeedleSpec(BaseModel):
+    """A user-defined needle embedded directly in an experiment config.
+
+    Stored in the settings needle library and copied into the config at
+    experiment creation time so the experiment is fully self-contained.
+    """
+    needle_text: str
+    expected_answer: str
+    question: str = ""   # Optional custom question; auto-generated when empty
+    name: str = ""       # Human-readable label (for display only)
 
 
 class NeedleConfig(BaseModel):
@@ -126,7 +144,7 @@ class ModelConfig(BaseModel):
 class ScoringConfig(BaseModel):
     """Configuration for response scoring."""
     method: ScoringMethod = ScoringMethod.AUTO
-    judge_model: Optional[str] = "claude-3-5-haiku-20241022"
+    judge_model: Optional[str] = "claude-haiku-4-5-20251001"
     judge_provider: str = "anthropic"
     semantic_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
     numeric_tolerance: float = Field(default=0.01, ge=0.0, le=1.0)
@@ -178,11 +196,15 @@ class ExperimentConfig(BaseModel):
     models: list[ModelConfig] = Field(default_factory=list)
     scoring: ScoringConfig = Field(default_factory=ScoringConfig)
 
+    # Custom needles: when non-empty these replace synthetic needle generation.
+    # The runner cycles through this list per trial, so the experiment works
+    # regardless of whether num_needles > len(custom_needles).
+    custom_needles: list[CustomNeedleSpec] = Field(default_factory=list)
+
     # Execution
     max_concurrency: int = Field(default=5, ge=1, le=100)
-    timeout_seconds: int = Field(default=60, ge=5, le=600)
+    timeout_seconds: int = Field(default=60, ge=5, le=3600)
     retry_attempts: int = Field(default=3, ge=0, le=10)
-    cache_responses: bool = True
     resume_from_checkpoint: bool = True
 
     model_config = {"use_enum_values": True}
@@ -210,11 +232,19 @@ class ExperimentConfig(BaseModel):
 
     @property
     def total_cells(self) -> int:
-        """Total number of API calls this experiment will make."""
-        return (
-            len(self.context_lengths)
-            * len(self.depth_percents)
-            * len(self.num_needles)
-            * len(self.models)
-            * self.trials_per_cell
-        )
+        """Total number of API calls this experiment will make.
+
+        Accounts for depth-sweep deduplication: for multi-needle tasks with
+        depth-independent distributions (uniform, bookends), the depth axis
+        is collapsed to a single value per num_needles entry.
+        """
+        _depth_independent = self.depth_distribution in {"uniform", "bookends"}
+        cells = 0
+        for n in self.num_needles:
+            if n > 1 and _depth_independent:
+                depth_count = 1  # collapsed
+            else:
+                depth_count = len(self.depth_percents)
+            cells += len(self.context_lengths) * depth_count * self.trials_per_cell
+        cells *= len(self.models)
+        return cells

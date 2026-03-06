@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from haystackbench.config.defaults import (
     DEFAULT_CONTEXT_LENGTHS_FULL,
+    DEFAULT_CONTEXT_LENGTHS_LARGE,
     DEFAULT_CONTEXT_LENGTHS_QUICK,
     DEFAULT_CONTEXT_LENGTHS_STANDARD,
     DEFAULT_DEPTH_PERCENTS_FULL,
@@ -37,24 +38,33 @@ def _base_s_rt_config(**overrides: object) -> ExperimentConfig:
 PRESET_REGISTRY: dict[str, ExperimentConfig] = {
     "quick": _base_s_rt_config(
         name="Quick S-RT (3 lengths × 5 depths × 1 trial)",
-        description="Fast overview — approximately 15 cells per model. ~5-15 minutes.",
+        description="Fast overview — 4K, 16K, 65K tokens × 5 depths. ~15 cells per model.",
         context_lengths=DEFAULT_CONTEXT_LENGTHS_QUICK,
         depth_percents=DEFAULT_DEPTH_PERCENTS_QUICK,
         trials_per_cell=1,
     ),
     "standard": _base_s_rt_config(
         name="Standard S-RT (6 lengths × 11 depths × 1 trial)",
-        description="Typical benchmark run. ~66 cells per model. ~30-60 minutes.",
+        description="Typical benchmark — 4K–131K tokens × 11 depths. ~66 cells per model.",
         context_lengths=DEFAULT_CONTEXT_LENGTHS_STANDARD,
         depth_percents=DEFAULT_DEPTH_PERCENTS_STANDARD,
         trials_per_cell=1,
     ),
     "full": _base_s_rt_config(
-        name="Full S-RT (7 lengths × 21 depths × 3 trials)",
-        description="Publication-quality run. ~441 cells per model. ~3-4 hours.",
+        name="Full S-RT (9 lengths × 21 depths × 3 trials)",
+        description="Publication-quality — 4K–1M tokens × 21 depths × 3 trials. ~567 cells per model.",
         context_lengths=DEFAULT_CONTEXT_LENGTHS_FULL,
         depth_percents=DEFAULT_DEPTH_PERCENTS_FULL,
         trials_per_cell=3,
+        timeout_seconds=300,
+    ),
+    "large_context": _base_s_rt_config(
+        name="Large Context (4 lengths × 11 depths × 1 trial)",
+        description="Long-context sweep — 128K, 256K, 512K, 1M tokens × 11 depths. ~44 cells per model.",
+        context_lengths=DEFAULT_CONTEXT_LENGTHS_LARGE,
+        depth_percents=DEFAULT_DEPTH_PERCENTS_STANDARD,
+        trials_per_cell=1,
+        timeout_seconds=300,
     ),
     "needlebench_32k": ExperimentConfig(
         name="NeedleBench 32K Replication",
@@ -78,6 +88,18 @@ PRESET_REGISTRY: dict[str, ExperimentConfig] = {
         haystack_config=HaystackConfig(source=HaystackSource.PAUL_GRAHAM),
         scoring=ScoringConfig(method=ScoringMethod.SUBSTRING),
     ),
+    "needlebench_1m": ExperimentConfig(
+        name="NeedleBench 1M Replication",
+        description="Extended NeedleBench evaluation up to 1M-token context windows.",
+        task_type=TaskType.S_RT,
+        context_lengths=[4000, 16000, 64000, 128000, 262144, 524288, 950000],
+        depth_percents=[0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+        trials_per_cell=1,
+        timeout_seconds=300,
+        needle_config=NeedleConfig(),
+        haystack_config=HaystackConfig(source=HaystackSource.PAUL_GRAHAM),
+        scoring=ScoringConfig(method=ScoringMethod.SUBSTRING),
+    ),
 }
 
 
@@ -85,7 +107,7 @@ def get_preset(name: str) -> ExperimentConfig:
     """Get a named preset configuration.
 
     Args:
-        name: Preset name. One of: quick, standard, full, needlebench_32k, needlebench_128k.
+        name: Preset name. One of: quick, standard, full, large_context, needlebench_32k, needlebench_128k, needlebench_1m.
 
     Returns:
         A copy of the preset ExperimentConfig (safe to modify).

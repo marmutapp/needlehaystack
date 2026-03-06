@@ -25,8 +25,17 @@
       const res = await fetch('/api/providers');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      // Expect: { anthropic: { configured: bool, models: [...] }, ... }
-      providerData = data;
+      // Backend returns an array; convert to object keyed by provider id
+      const map = {};
+      for (const p of data) {
+        map[p.provider] = {
+          configured: p.connected,
+          credential_source: p.credential_source ?? '',
+          models: p.models ?? [],
+          error: p.error ?? '',
+        };
+      }
+      providerData = map;
     } catch (e) {
       fetchError = e.message;
     } finally {
@@ -101,7 +110,9 @@
       {#each PROVIDERS as provider}
         {@const info = providerData[provider.id] ?? {}}
         {@const configured = info.configured ?? false}
+        {@const credSource = info.credential_source ?? ''}
         {@const models = info.models ?? []}
+        {@const providerError = info.error ?? ''}
 
         <div class="card">
           <!-- Header row -->
@@ -117,17 +128,44 @@
                 {/if}
               </div>
             </div>
-            <span class="badge {configured ? 'badge-success' : 'badge-danger'}">
-              {configured ? 'Configured' : 'Not configured'}
-            </span>
+            <div class="flex items-center gap-2">
+              {#if configured && credSource === 'env'}
+                <span class="badge badge-info text-xs">via env var</span>
+              {:else if configured && credSource === 'keyring'}
+                <span class="badge badge-info text-xs">via keyring</span>
+              {:else if configured && credSource === 'file'}
+                <span class="badge badge-info text-xs">via file</span>
+              {/if}
+              <span class="badge {configured ? 'badge-success' : 'badge-danger'}">
+                {configured ? 'Configured' : 'Not configured'}
+              </span>
+            </div>
           </div>
+
+          <!-- Hint when already configured -->
+          {#if configured && credSource === 'env'}
+            <p class="text-xs text-gray-400 mb-3">
+              Key loaded from <span class="font-mono text-gray-300">{provider.envVar}</span> environment variable.
+              To override, enter a new key below.
+            </p>
+          {:else if configured && credSource === 'file'}
+            <p class="text-xs text-gray-400 mb-3">
+              Key stored in <span class="font-mono text-gray-300">~/.haystackbench/credentials</span> (mode 600).
+              To update, enter a new key below.
+            </p>
+          {/if}
+
+          <!-- Provider-level error (e.g. SDK not installed) -->
+          {#if providerError}
+            <p class="text-xs text-warning mb-3">{providerError}</p>
+          {/if}
 
           <!-- API key input (not shown for Ollama which needs no key) -->
           {#if provider.envVar !== null}
             <div class="flex gap-2 mb-3">
               <input
                 type="password"
-                placeholder="Enter API key…"
+                placeholder={configured ? 'Enter new key to override…' : 'Enter API key…'}
                 bind:value={apiKeys[provider.id]}
                 class="flex-1 bg-navy-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-accent"
               />
@@ -177,8 +215,9 @@
               <p class="text-xs text-gray-500 mb-2 uppercase tracking-wide font-semibold">Available Models</p>
               <div class="flex flex-wrap gap-2">
                 {#each models as model}
-                  <span class="bg-navy-900 text-gray-300 text-xs px-2 py-1 rounded font-mono border border-gray-700">
-                    {model}
+                  <span class="bg-navy-900 text-gray-300 text-xs px-2 py-1 rounded font-mono border border-gray-700"
+                    title={model.display_name}>
+                    {model.model_id}
                   </span>
                 {/each}
               </div>

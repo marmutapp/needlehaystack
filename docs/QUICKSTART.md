@@ -105,10 +105,18 @@ haystackbench serve
 ```
 
 Open http://localhost:8080 in your browser for:
-- Experiment creation wizard
-- Real-time progress tracking
+- Experiment creation wizard (task type, haystack, models, custom needles)
+- Real-time progress tracking with live cell grid
 - Interactive heatmap visualization
+- Cell-level drill-down (click any result row to see needle, expected answer, full response, and evaluation explanation)
 - Result comparison across models
+
+### Settings
+
+Visit **Settings** (http://localhost:8080/settings) to:
+
+- **Register custom models** — add any provider/model ID not in the built-in list, with its context window size and pricing for cost estimation
+- **Manage your needle library** — create reusable needle/expected-answer pairs that can be selected in the experiment wizard for domain-specific evaluations
 
 ## Common Patterns
 
@@ -116,20 +124,30 @@ Open http://localhost:8080 in your browser for:
 ```bash
 haystackbench run s-rt \
   --provider anthropic \
-  --model claude-3-5-sonnet-20241022 \
-  --context-lengths 4096,16384,32768,65536,131072,200000 \
-  --depths 0,50,100 \
-  --preset standard
+  --model claude-3-7-sonnet-20250219 \
+  --preset large_context   # 128K, 256K, 512K, 1M × 11 depths
 ```
+
+### Large-context sweep up to 1M tokens (Gemini)
+```bash
+haystackbench run s-rt \
+  --provider google \
+  --model gemini-2.5-flash \
+  --preset needlebench_1m
+```
+Cells that exceed a model's advertised context window are skipped automatically — run `haystackbench run --dry-run` first to see which cells will be skipped before spending budget.
 
 ### Multi-needle reasoning test
 ```bash
 haystackbench run m-rs \
   --provider anthropic \
-  --model claude-3-5-sonnet-20241022 \
+  --model claude-sonnet-4-6 \
   --num-needles 5 \
+  --depth-distribution centered \  # cluster needles around each depth sweep point
   --context-lengths 32768,131072
 ```
+
+> **Tip:** For `uniform` or `bookends` distributions the depth axis is meaningless (all depths produce identical placement). HaystackBench collapses the depth sweep to a single cell automatically, so you won't pay for redundant API calls.
 
 ### Local models with Ollama
 ```bash

@@ -44,14 +44,14 @@ dependencies = [
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40.0"]
 openai = ["openai>=1.0"]
-google = ["google-generativeai>=0.8"]
+google = ["google-genai>=1.0"]
 mistral = ["mistralai>=1.0"]
 cohere = ["cohere>=5.0"]
 groq = ["groq>=0.9"]
 semantic = ["sentence-transformers>=2.2"]
 ui = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "websockets>=12.0", "python-multipart>=0.0.9"]
 all = [
-    "haystackbench[anthropic,openai,google,mistral,cohere,groq,semantic,ui]",
+    "haystackbench[anthropic,openai,google,mistral,cohere,groq,ui]",
 ]
 dev = [
     "pytest>=7.4",
@@ -67,14 +67,14 @@ dev = [
 haystackbench = "haystackbench.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/YOUR_ORG/haystackbench"
-Documentation = "https://haystackbench.readthedocs.io"
-Repository = "https://github.com/YOUR_ORG/haystackbench"
-Issues = "https://github.com/YOUR_ORG/haystackbench/issues"
-Changelog = "https://github.com/YOUR_ORG/haystackbench/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/marmutapp/needlehaystack"
+Documentation = "https://github.com/marmutapp/needlehaystack/tree/main/docs"
+Repository = "https://github.com/marmutapp/needlehaystack"
+Issues = "https://github.com/marmutapp/needlehaystack/issues"
+Changelog = "https://github.com/marmutapp/needlehaystack/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
-packages = ["haystackbench"]
+packages = ["haystackbench", "ui"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

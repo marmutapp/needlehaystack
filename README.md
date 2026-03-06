@@ -18,8 +18,8 @@
 [![PyPI version](https://badge.fury.io/py/haystackbench.svg)](https://badge.fury.io/py/haystackbench)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://github.com/YOUR_ORG/haystackbench/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_ORG/haystackbench/actions)
-[![Coverage](https://img.shields.io/badge/coverage-80%25%2B-brightgreen.svg)](https://github.com/YOUR_ORG/haystackbench)
+[![Tests](https://github.com/marmutapp/needlehaystack/actions/workflows/ci.yml/badge.svg)](https://github.com/marmutapp/needlehaystack/actions)
+[![Coverage](https://img.shields.io/badge/coverage-80%25%2B-brightgreen.svg)](https://github.com/marmutapp/needlehaystack)
 
 **A comprehensive, professional-grade Needle in the Haystack (NIAH) evaluation framework for benchmarking LLM long-context retrieval and reasoning capabilities.**
 
@@ -33,13 +33,18 @@ The "Needle in a Haystack" test family evaluates whether a large language model 
 
 - **8 task types**: S-RT, M-RT, M-RS, ATC, Counting, Key-Value, Conflicting Needles, Distractor Needles
 - **7 LLM providers**: Anthropic, OpenAI, Google, Mistral, Cohere, Groq, Ollama (local)
-- **Web UI**: Full SvelteKit frontend with interactive heatmaps and real-time progress
+- **Web UI**: Full SvelteKit frontend with interactive heatmaps, real-time progress, and cell-level drill-down
 - **CLI**: Complete `haystackbench` command for power users and CI/CD
 - **Publication-quality charts**: 2D heatmaps, radar charts, line charts, HTML reports
 - **Multi-model comparison**: Run multiple models in a single experiment
 - **Smart caching**: Avoid re-running identical cells
 - **Checkpoint/resume**: Never lose progress on interrupted runs
-- **Cost estimation**: Know your bill before you run
+- **Cost estimation**: Know your bill before you run — including which cells will be skipped for models with smaller context windows
+- **Context window guardrails**: Cells that exceed a model's advertised context limit are skipped gracefully rather than failing mid-run
+- **Large context support**: Presets up to 1M tokens; tested with Gemini 2.5, Claude 3.7, and other long-context models
+- **Custom models**: Register any provider/model not in the built-in list with its own context window and pricing
+- **Custom needle library**: Define reusable needle/expected-answer pairs in the Settings UI and select them in the experiment wizard
+- **Multi-needle depth strategies**: `uniform`, `centered`, `random`, or `bookends` placement for M-RT/M-RS tasks; redundant depth sweeps are automatically collapsed for depth-independent strategies
 - **YAML configs**: Define experiments declaratively
 - **No cloud required**: Everything runs locally; your data stays on your machine
 
@@ -124,25 +129,27 @@ haystackbench serve  # Opens at http://127.0.0.1:8080
 
 ## Supported Providers
 
-| Provider | Models | Max Context |
-|----------|--------|-------------|
-| Anthropic | claude-3-5-haiku, claude-3-5-sonnet, claude-3-opus, claude-3-7-sonnet | 200K |
-| OpenAI | gpt-4o, gpt-4o-mini, gpt-4-turbo, gpt-4.1, o3-mini | 128K |
-| Google | gemini-1.5-pro, gemini-1.5-flash, gemini-2.0-flash | 1M |
-| Mistral | mistral-large, mistral-medium, mistral-small | 128K |
-| Cohere | command-r, command-r-plus | 128K |
-| Groq | llama-3.1-70b, llama-3.1-8b, mixtral-8x7b | 128K |
+| Provider | Notable Models | Max Context |
+|----------|---------------|-------------|
+| Anthropic | claude-haiku-4-5, claude-sonnet-4-6, claude-opus-4-6, claude-3-7-sonnet | 200K |
+| OpenAI | gpt-5, gpt-5-mini, gpt-4.1, o3, o4-mini | 128K–1M |
+| Google | gemini-2.5-flash-lite, gemini-2.5-flash, gemini-2.5-pro | 1M |
+| Mistral | mistral-large, mistral-small, devstral, codestral | 128K |
+| Cohere | command-a, command-r-plus, command-r | 128K |
+| Groq | llama-4-maverick, kimi-k2, qwen3-32b, llama-3.3-70b | 128K |
 | Ollama | Any local model | Varies |
+| **Custom** | Any model via provider API | User-defined |
 
 ## YAML Config
 
 ```yaml
 # experiments/my_experiment.yaml
-name: "GPT-4o vs Claude 3.5 Sonnet — Long Context"
+name: "Claude vs Gemini — Multi-Needle Long Context"
 task_type: m_rs
-context_lengths: [8192, 32768, 131072]
+context_lengths: [8192, 32768, 131072, 1000000]
 depth_percents: [0.1, 0.3, 0.5, 0.7, 0.9]
 num_needles: [3, 5, 10]
+depth_distribution: centered   # uniform | centered | random | bookends
 trials_per_cell: 2
 needle_config:
   needle_type: synthetic_numeric
@@ -151,11 +158,11 @@ haystack_config:
   source: paul_graham
 models:
   - provider: anthropic
-    model: claude-3-5-sonnet-20241022
-  - provider: openai
-    model: gpt-4o
+    model: claude-sonnet-4-6
+  - provider: google
+    model: gemini-2.5-flash
 scoring:
-  method: numeric
+  method: auto   # auto-selects numeric or substring based on needle type
 ```
 
 ```bash
@@ -180,12 +187,14 @@ Common patterns:
 |---------|:---:|:---:|:---:|:---:|
 | Task types | 8 | 1 | 6 | 5 |
 | Web UI | ✓ | ✗ | ✗ | ✗ |
-| Multi-provider | 7 | 2 | 2 | 2 |
+| Multi-provider | 7+ custom | 2 | 2 | 2 |
 | Cost estimation | ✓ | ✗ | ✗ | ✗ |
+| Context guardrails | ✓ | ✗ | ✗ | ✗ |
 | Checkpoint/resume | ✓ | ✗ | ✗ | ✗ |
 | YAML config | ✓ | ✗ | ✗ | ✗ |
 | HTML reports | ✓ | ✗ | ✗ | ✗ |
 | Local models | ✓ | ✗ | ✗ | ✗ |
+| Custom needle library | ✓ | ✗ | ✗ | ✗ |
 
 ## Documentation
 
@@ -201,7 +210,7 @@ Common patterns:
 @software{haystackbench2025,
   title  = {HaystackBench: A Comprehensive NIAH Evaluation Framework for LLMs},
   year   = {2025},
-  url    = {https://github.com/YOUR_ORG/haystackbench},
+  url    = {https://github.com/marmutapp/needlehaystack},
 }
 ```
 

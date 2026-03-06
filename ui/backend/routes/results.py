@@ -1,9 +1,56 @@
 """Routes for results retrieval and export."""
 from __future__ import annotations
+import json
 from fastapi import APIRouter, HTTPException, Request, Query
 from fastapi.responses import PlainTextResponse, HTMLResponse
 
 router = APIRouter()
+
+
+@router.delete("/cache")
+async def clear_response_cache(request: Request) -> dict:
+    """Clear all cached LLM responses.
+
+    Useful when stale cached responses (e.g. empty content from a broken run)
+    are causing cells to silently fail. Safe to call at any time — only affects
+    the response cache, not experiment records or results.
+    """
+    cache = request.app.state.response_cache
+    count = await cache.clear()
+    return {"cleared": count, "message": f"Cleared {count} cached response(s)"}
+
+
+@router.get("/{experiment_id}/cells")
+async def get_cells(experiment_id: str, request: Request) -> list[dict]:
+    """Get per-cell results with denormalised fields for the UI table."""
+    store = request.app.state.result_store
+    rows = await store.load_results(experiment_id)
+    if not rows:
+        raise HTTPException(status_code=404, detail="No results found")
+    cells = []
+    for r in rows:
+        meta = json.loads(r.get("metadata_json") or "{}")
+        needle_texts = meta.get("needle_texts") or []
+        cells.append({
+            "context_length": r["context_length"],
+            "depth_percent": round(r["depth_percent"] * 100, 1),
+            # needles: full list for multi-needle tasks; needle: first item for
+            # backward-compatible table preview
+            "needles": needle_texts,
+            "needle": needle_texts[0] if needle_texts else "",
+            "expected": meta.get("expected_answer", ""),
+            "question": meta.get("question", ""),
+            "haystack_text": meta.get("haystack_text", ""),
+            "response": r.get("response_text", ""),
+            "score": r.get("score"),
+            "pass": bool(r.get("is_correct")),
+            "latency_ms": r.get("latency_ms"),
+            "model": r.get("model"),
+            "error": r.get("error"),
+            "evaluation_explanation": meta.get("evaluation_explanation", ""),
+            "actual_depths": meta.get("actual_depths", []),
+        })
+    return cells
 
 
 @router.get("/{experiment_id}")
@@ -46,7 +93,6 @@ async def export_results(
 ) -> object:
     """Export experiment results in the specified format."""
     from haystackbench.viz.report import generate_html_report, export_csv
-    import json
 
     store = request.app.state.result_store
     exp = await store.load_experiment(experiment_id)

@@ -90,20 +90,25 @@ def _parse_numeric(text: str) -> Optional[float]:
     Returns:
         Parsed float value, or None if no number found.
     """
-    # Try to find patterns like "42", "3.14", "1,234", "1,234.56"
+    # Try to find patterns like "42", "3.14", "1,234", "1,234.56", "10048"
+    # Order matters: try thousands-separator format first (requires comma),
+    # then plain numbers. Collect all matches and pick the longest.
     patterns = [
-        r"-?\d{1,3}(?:,\d{3})*(?:\.\d+)?",  # with thousands separator
-        r"-?\d+(?:\.\d+)?",                   # simple decimal
+        r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?",  # with thousands separator (comma required)
+        r"-?\d+(?:\.\d+)?",                   # simple integer or decimal
     ]
+    all_matches: list[str] = []
     for pattern in patterns:
-        matches = re.findall(pattern, text)
-        if matches:
-            # Take the last number found (models often state the answer last)
-            try:
-                return float(matches[-1].replace(",", ""))
-            except ValueError:
-                continue
-    return None
+        all_matches.extend(re.findall(pattern, text))
+    if not all_matches:
+        return None
+    # Take the longest match (most likely the full number), breaking ties
+    # by preferring the last occurrence (models often state the answer last).
+    best = max(all_matches, key=lambda m: (len(m.replace(",", "")), all_matches.index(m)))
+    try:
+        return float(best.replace(",", ""))
+    except ValueError:
+        return None
 
 
 # ──────────────────────────────────────────────────────────────
@@ -128,7 +133,7 @@ class Evaluator:
         semantic_threshold: float = 0.8,
         numeric_tolerance: float = 0.01,
         judge_provider: str = "anthropic",
-        judge_model: str = "claude-3-5-haiku-20241022",
+        judge_model: str = "claude-haiku-4-5-20251001",
     ) -> None:
         self.semantic_threshold = semantic_threshold
         self.numeric_tolerance = numeric_tolerance

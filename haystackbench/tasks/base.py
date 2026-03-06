@@ -73,11 +73,18 @@ class BaseTask(ABC):
     ) -> list[float]:
         """Compute depth positions for injecting needles.
 
-        By default, for a single needle, returns [base_depth].
-        For multiple needles, uses uniform distribution.
+        For a single needle, always uses base_depth directly.
+        For multiple needles, dispatches based on config.depth_distribution.
         """
         if num_needles == 1:
             return [base_depth]
+        dist = getattr(self.config, "depth_distribution", "uniform")
+        if dist == "centered":
+            return injector.compute_depths_centered(num_needles, base_depth)
+        if dist == "random":
+            return injector.compute_depths_random(num_needles)
+        if dist == "bookends":
+            return injector.compute_depths_bookends(num_needles)
         return injector.compute_depths_uniform(num_needles)
 
     @property

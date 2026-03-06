@@ -105,9 +105,11 @@ class Needle:
 
     Attributes:
         text: The full sentence to insert.
-        entity: The fictional entity name.
-        attribute: The property/attribute being stated.
+        entity: The fictional entity name. Empty string for custom needles.
+        attribute: The property/attribute being stated. Empty string for custom needles.
         value: The ground-truth value (as string).
+        question: Optional question to ask the model. If set, overrides the
+            default entity/attribute prompt. Useful for custom needles.
         needle_id: Unique identifier for this needle.
     """
 
@@ -115,6 +117,7 @@ class Needle:
     entity: str
     attribute: str
     value: str
+    question: str = field(default="")
     needle_id: str = field(default_factory=lambda: _make_id())
 
     def __str__(self) -> str:

@@ -56,32 +56,45 @@ manager = ConnectionManager()
 
 
 @router.websocket("/ws/experiments/{experiment_id}/progress")
-async def experiment_progress_ws(websocket: WebSocket, experiment_id: str) -> None:
-    """WebSocket endpoint for real-time experiment progress.
-
-    Clients connect here to receive progress events as the experiment runs.
-    Events are JSON objects with fields:
-    - type: "progress" | "complete" | "error"
-    - completed_cells: int
-    - total_cells: int
-    - current_model: str
-    - current_context_length: int
-    - current_depth: float
-    - score: float
-    - is_correct: bool
-    - elapsed_seconds: float
-    - estimated_remaining_seconds: float | null
-    """
+async def experiment_progress_ws(
+    websocket: WebSocket,
+    experiment_id: str,
+) -> None:
+    """WebSocket endpoint for real-time experiment progress."""
+    # Accept and register before replaying history so we don't miss live events
     await manager.connect(experiment_id, websocket)
+
+    # Replay any already-completed cells so late-connecting clients catch up
+    try:
+        app = websocket.app
+        store = app.state.result_store
+        existing = await store.load_results(experiment_id)
+        for row in existing:
+            depth_raw = row.get("depth_percent", 0)
+            # depth stored as 0-1 in DB; convert to 0-100 for display
+            depth_display = round(depth_raw * 100, 1) if depth_raw <= 1.0 else depth_raw
+            await websocket.send_text(json.dumps({
+                "type": "cell_result",
+                "data": {
+                    "context_length": row.get("context_length"),
+                    "depth_percent": depth_display,
+                    "score": row.get("score"),
+                    "pass": row.get("is_correct", False),
+                    "latency_ms": row.get("latency_ms"),
+                    "model": row.get("model"),
+                    "error": row.get("error"),
+                },
+            }))
+    except Exception as e:
+        logger.debug("Could not replay history for %s: %s", experiment_id, e)
+
     try:
         while True:
-            # Keep connection alive, client can send pings
             try:
                 data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
                 if data == "ping":
                     await websocket.send_text("pong")
             except asyncio.TimeoutError:
-                # Send keepalive
                 await websocket.send_text(json.dumps({"type": "keepalive"}))
     except WebSocketDisconnect:
         manager.disconnect(experiment_id, websocket)

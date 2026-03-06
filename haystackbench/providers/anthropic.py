@@ -11,17 +11,17 @@ logger = logging.getLogger(__name__)
 
 _ANTHROPIC_MODELS = [
     # Active models — Claude 4.x (as of Feb 2026)
-    ModelInfo("claude-opus-4-6", "Claude Opus 4.6", 200000, True, 5.00, 25.00),
-    ModelInfo("claude-opus-4-5-20251101", "Claude Opus 4.5", 200000, True, 5.00, 25.00),
-    ModelInfo("claude-sonnet-4-6", "Claude Sonnet 4.6", 200000, True, 3.00, 15.00),
-    ModelInfo("claude-sonnet-4-5-20250929", "Claude Sonnet 4.5", 200000, True, 3.00, 15.00),
-    ModelInfo("claude-haiku-4-5-20251001", "Claude Haiku 4.5", 200000, True, 1.00, 5.00),
+    # 1M context: Sonnet 4, Sonnet 4.5, Sonnet 4.6, Opus 4.6 (beta API header required)
+    # 200K context: Opus 4.5, Haiku 4.5, all older models
+    ModelInfo("claude-opus-4-6",          "Claude Opus 4.6",   1000000, True,  5.00, 25.00),
+    ModelInfo("claude-opus-4-5-20251101", "Claude Opus 4.5",    200000, True,  5.00, 25.00),
+    ModelInfo("claude-sonnet-4-6",        "Claude Sonnet 4.6", 1000000, True,  3.00, 15.00),
+    ModelInfo("claude-sonnet-4-5-20250929","Claude Sonnet 4.5",1000000, True,  3.00, 15.00),
+    ModelInfo("claude-haiku-4-5-20251001","Claude Haiku 4.5",   200000, True,  1.00,  5.00),
     # Legacy (still callable via API)
-    ModelInfo("claude-sonnet-4-20250514", "Claude Sonnet 4 (legacy)", 200000, True, 3.00, 15.00),
-    ModelInfo("claude-opus-4-20250514", "Claude Opus 4 (legacy)", 200000, True, 15.00, 75.00),
-    ModelInfo("claude-3-7-sonnet-20250219", "Claude 3.7 Sonnet (legacy)", 200000, True, 3.00, 15.00),
-    ModelInfo("claude-3-5-haiku-20241022", "Claude 3.5 Haiku (legacy)", 200000, True, 0.80, 4.00),
-    ModelInfo("claude-3-haiku-20240307", "Claude 3 Haiku (legacy)", 200000, True, 0.25, 1.25),
+    ModelInfo("claude-sonnet-4-20250514", "Claude Sonnet 4 (legacy)", 1000000, True,  3.00, 15.00),
+    ModelInfo("claude-opus-4-20250514",   "Claude Opus 4 (legacy)",    200000, True, 15.00, 75.00),
+    ModelInfo("claude-3-7-sonnet-20250219","Claude 3.7 Sonnet (legacy)",200000, True,  3.00, 15.00),
 ]
 
 

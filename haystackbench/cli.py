@@ -196,7 +196,7 @@ def run_experiment(
     task: Optional[str] = typer.Argument(None, help="Task type: s-rt, m-rt, m-rs, atc, counting, key-value, conflicting"),
     config_file: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file"),
     provider: str = typer.Option("anthropic", "--provider", "-p", help="LLM provider"),
-    model: str = typer.Option("claude-3-5-haiku-20241022", "--model", "-m", help="Model ID"),
+    model: str = typer.Option("claude-haiku-4-5-20251001", "--model", "-m", help="Model ID"),
     context_lengths: str = typer.Option("4096,8192,32768", "--context-lengths", help="Comma-separated token lengths"),
     depths: str = typer.Option("0,25,50,75,100", "--depths", help="Comma-separated depth percentages (0-100)"),
     num_needles: int = typer.Option(1, "--num-needles", "-n", help="Number of needles"),
@@ -214,7 +214,7 @@ def run_experiment(
 
         haystackbench run --config experiments/my_test.yaml
 
-        haystackbench run s-rt --preset quick --model claude-3-5-haiku-20241022
+        haystackbench run s-rt --preset quick --model claude-haiku-4-5-20251001
     """
     asyncio.run(_run_experiment_async(
         task=task, config_file=config_file, provider=provider, model=model,

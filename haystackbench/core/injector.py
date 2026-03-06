@@ -291,3 +291,35 @@ class Injector:
         # Scale middle to avoid the bookends
         middle_scaled = [0.15 + d * 0.7 for d in middle]
         return [0.05] + middle_scaled + [0.95]
+
+    def compute_depths_centered(
+        self, num_needles: int, base_depth: float, spread: float = 0.6
+    ) -> list[float]:
+        """Distribute N needles evenly centered around base_depth.
+
+        The needles span a window of width ``spread`` centered on
+        ``base_depth``.  The window is automatically shrunk if it would
+        otherwise extend outside [0.02, 0.98] (e.g. base_depth=0.1 with
+        spread=0.6 → window is [0.02, 0.18] rather than [-0.2, 0.4]).
+
+        Args:
+            num_needles: Number of needles to place.
+            base_depth: Centre point (0.0–1.0) from the depth sweep.
+            spread: Total window width (default 0.6 = 60 % of document).
+
+        Returns:
+            Sorted list of depths, all in [0.02, 0.98].
+        """
+        if num_needles == 1:
+            return [round(max(0.02, min(0.98, base_depth)), 4)]
+
+        half = spread / 2
+        # Shrink so the window stays inside [0.02, 0.98]
+        half = min(half, base_depth - 0.02, 0.98 - base_depth)
+        half = max(half, 0.0)
+
+        lo = base_depth - half
+        hi = base_depth + half
+
+        step = (hi - lo) / (num_needles - 1)
+        return [round(lo + i * step, 4) for i in range(num_needles)]

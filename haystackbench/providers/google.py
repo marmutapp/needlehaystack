@@ -1,4 +1,7 @@
-"""Google Gemini provider for HaystackBench."""
+"""Google Gemini provider for HaystackBench.
+
+Uses the google-genai SDK (successor to the deprecated google-generativeai).
+"""
 from __future__ import annotations
 import logging
 from typing import Optional
@@ -27,23 +30,22 @@ class GoogleProvider(BaseProvider):
     """
     def __init__(self, api_key: Optional[str] = None) -> None:
         self._api_key = api_key
-        self._genai: object = None
+        self._client: object = None
 
-    def _get_genai(self) -> object:
-        if self._genai is None:
+    def _get_client(self) -> object:
+        if self._client is None:
             try:
-                import google.generativeai as genai
+                from google import genai
             except ImportError as e:
                 raise ImportError(
-                    "google-generativeai not installed. Run: pip install haystackbench[google]"
+                    "google-genai not installed. Run: pip install google-genai"
                 ) from e
             import os
             key = self._api_key or os.environ.get("GOOGLE_API_KEY")
             if not key:
                 raise ValueError("Google API key not found. Set GOOGLE_API_KEY env var.")
-            genai.configure(api_key=key)
-            self._genai = genai
-        return self._genai
+            self._client = genai.Client(api_key=key)
+        return self._client
 
     async def complete(
         self,
@@ -54,22 +56,73 @@ class GoogleProvider(BaseProvider):
         system_prompt: Optional[str] = None,
     ) -> ProviderResponse:
         import asyncio
-        genai = self._get_genai()
-        full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
-        gen_model = genai.GenerativeModel(model)  # type: ignore[attr-defined]
-        config = genai.GenerationConfig(  # type: ignore[attr-defined]
+        from google.genai import types
+
+        client = self._get_client()
+
+        # Disable all safety filters — HaystackBench tests recall on benign text
+        # (e.g. Paul Graham essays with injected numeric values). Safety blocks
+        # produce false negatives that corrupt benchmark results.
+        safety_settings = [
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+                threshold=types.HarmBlockThreshold.OFF,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                threshold=types.HarmBlockThreshold.OFF,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                threshold=types.HarmBlockThreshold.OFF,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                threshold=types.HarmBlockThreshold.OFF,
+            ),
+        ]
+
+        config = types.GenerateContentConfig(
             max_output_tokens=max_tokens,
             temperature=temperature,
+            safety_settings=safety_settings,
+            system_instruction=system_prompt,
         )
+
+        # finish_reason codes: STOP (normal), SAFETY, RECITATION,
+        # OTHER, BLOCKLIST, PROHIBITED_CONTENT, SPII
+        _BLOCKED_REASONS = {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"}
+
         try:
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(
-                None, lambda: gen_model.generate_content(full_prompt, generation_config=config)
+                None, lambda: client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=config,
+                )
             )
+            # Check candidate finish_reason before accessing .text — the accessor
+            # raises an opaque exception when there are no content parts (e.g. safety block).
+            candidate = response.candidates[0] if response.candidates else None
+            if candidate is not None and candidate.finish_reason:
+                reason_str = str(candidate.finish_reason).upper()
+                # finish_reason may be an enum or a string; normalise
+                reason_name = reason_str.rsplit(".", 1)[-1]  # strip enum prefix if present
+                if reason_name in _BLOCKED_REASONS:
+                    raise ValueError(
+                        f"gemini_blocked: response blocked by Gemini (finish_reason={reason_name}). "
+                        "Content was filtered and cannot be evaluated."
+                    )
             content = response.text or ""
-            # Gemini doesn't always return token counts - estimate
-            prompt_tokens = len(full_prompt.split()) * 1  # rough
-            completion_tokens = len(content.split()) * 1
+            # Extract token counts from usage_metadata when available
+            usage = getattr(response, "usage_metadata", None)
+            if usage:
+                prompt_tokens = getattr(usage, "prompt_token_count", 0) or 0
+                completion_tokens = getattr(usage, "candidates_token_count", 0) or 0
+            else:
+                prompt_tokens = len(prompt.split())
+                completion_tokens = len(content.split())
             return ProviderResponse(
                 content=content,
                 prompt_tokens=prompt_tokens,
@@ -87,7 +140,7 @@ class GoogleProvider(BaseProvider):
 
     def validate_credentials(self) -> bool:
         try:
-            self._get_genai()
+            self._get_client()
             return True
         except (ValueError, ImportError):
             return False

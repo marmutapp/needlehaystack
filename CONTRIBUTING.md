@@ -6,7 +6,7 @@ Thank you for your interest in contributing! This guide covers everything you ne
 
 ```bash
 # Clone the repo
-git clone https://github.com/YOUR_ORG/haystackbench.git
+git clone https://github.com/marmutapp/needlehaystack.git
 cd haystackbench
 
 # Create a virtual environment

@@ -28,6 +28,82 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class _CellError(Exception):
+    """Wraps a provider/evaluation exception and carries partial cell metadata.
+
+    Used so that _run_cell_with_retry can attach the needle/haystack context
+    to a failed ResultRecord even when the API call itself never completed.
+    """
+
+    def __init__(self, cause: Exception, partial_meta: dict) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+        self.partial_meta = partial_meta
+
+    def __str__(self) -> str:
+        return str(self.cause)
+
+
+def _is_non_transient(exc: BaseException) -> bool:
+    """Return True if the exception is not worth retrying."""
+    err_str = str(exc).lower()
+    type_name = type(exc).__name__.lower()
+    return (
+        "invalid_api_key" in err_str
+        or "incorrect api key" in err_str
+        or "401" in str(exc)
+        or "403" in str(exc)
+        or "does not exist" in err_str       # model not found
+        or "no such model" in err_str
+        or "model not found" in err_str
+        or "invalid model" in err_str
+        or "not supported" in err_str
+        or "unsupported parameter" in err_str   # wrong param name for this model
+        or "unsupported_parameter" in err_str
+        or isinstance(exc, ImportError)
+        or "not installed" in err_str
+        or "modulenotfounderror" in type_name
+        or "importerror" in type_name
+        # Context window exceeded — never worth retrying
+        or "context_length_exceeded" in err_str   # pre-flight check + OpenAI error code
+        or "prompt is too long" in err_str         # Anthropic
+        or "maximum context length" in err_str     # OpenAI message text
+        or "exceeds the model's context" in err_str
+        or "input too long" in err_str             # Gemini / Mistral
+        # Gemini content blocked by safety/policy filters — retrying won't help
+        or "gemini_blocked" in err_str
+        or "finish_reason=safety" in err_str.replace(" ", "").lower()
+        or "finish_reason=recitation" in err_str.replace(" ", "").lower()
+        or "finish_reason=blocklist" in err_str.replace(" ", "").lower()
+        or "finish_reason=prohibited" in err_str.replace(" ", "").lower()
+    )
+
+
+# Cache for static model lists so we don't rebuild them per-cell in estimate_cost()
+_MODEL_CONTEXT_CACHE: dict[str, dict[str, int]] = {}
+
+
+def _get_provider_context_map(provider_name: str) -> dict[str, int]:
+    """Return {model_id: max_context_tokens} for a provider without needing credentials.
+
+    Uses a module-level cache so each provider's list_models() is called at most once.
+    """
+    if provider_name in _MODEL_CONTEXT_CACHE:
+        return _MODEL_CONTEXT_CACHE[provider_name]
+    try:
+        from haystackbench.providers import PROVIDER_REGISTRY
+        cls = PROVIDER_REGISTRY.get(provider_name)
+        if cls is None:
+            _MODEL_CONTEXT_CACHE[provider_name] = {}
+            return {}
+        result = {m.model_id: m.max_context_tokens for m in cls().list_models()}
+        _MODEL_CONTEXT_CACHE[provider_name] = result
+        return result
+    except Exception:
+        _MODEL_CONTEXT_CACHE[provider_name] = {}
+        return {}
+
+
 # ──────────────────────────────────────────────────────────────
 # Data classes
 # ──────────────────────────────────────────────────────────────
@@ -113,6 +189,8 @@ class CostEstimate:
     estimated_completion_tokens: int
     estimated_cost_usd: float
     breakdown_by_model: dict[str, float] = field(default_factory=dict)
+    # context lengths skipped per model (exceed max_context_tokens), deduplicated
+    skipped_by_model: dict[str, list[int]] = field(default_factory=dict)
 
     def __str__(self) -> str:
         return (
@@ -277,16 +355,13 @@ class TestRunner:
     Args:
         storage: Result storage backend (ResultStore). If None, results are
             kept in memory only.
-        cache: Response cache backend. If None, no caching.
     """
 
     def __init__(
         self,
         storage: Optional[object] = None,
-        cache: Optional[object] = None,
     ) -> None:
         self._storage = storage
-        self._cache = cache
         self._stop_event: Optional[asyncio.Event] = None
 
     async def run_experiment(
@@ -404,11 +479,18 @@ class TestRunner:
         if self._stop_event:
             self._stop_event.set()
 
-    async def estimate_cost(self, config: "ExperimentConfig") -> CostEstimate:
+    async def estimate_cost(
+        self,
+        config: "ExperimentConfig",
+        extra_context_windows: Optional[dict[str, dict[str, int]]] = None,
+    ) -> CostEstimate:
         """Estimate the total cost of running an experiment.
 
         Args:
             config: Experiment configuration.
+            extra_context_windows: Optional ``{provider: {model_id: max_ctx}}``
+                mapping of custom-model context windows that supplement the
+                static provider lists.  Custom entries override static ones.
 
         Returns:
             CostEstimate with total and per-model breakdowns.
@@ -417,9 +499,24 @@ class TestRunner:
         total_prompt_tokens = 0
         total_completion_tokens = 0
         total_cost = 0.0
+        valid_cells = 0
         by_model: dict[str, float] = {}
+        skipped_by_model: dict[str, set[int]] = {}
 
         for cell in cells:
+            model_key = f"{cell.model_config.provider}/{cell.model_config.model}"
+
+            # Check against advertised context window — skip and record if exceeded.
+            # Merge static provider map with any caller-supplied custom entries.
+            ctx_map = dict(_get_provider_context_map(cell.model_config.provider))
+            if extra_context_windows:
+                ctx_map.update(extra_context_windows.get(cell.model_config.provider, {}))
+            max_ctx = ctx_map.get(cell.model_config.model)
+            if max_ctx is not None and cell.context_length > max_ctx:
+                skipped_by_model.setdefault(model_key, set()).add(cell.context_length)
+                continue
+
+            valid_cells += 1
             # Estimate prompt tokens: context_length + overhead
             prompt_tokens = cell.context_length + 200  # 200 tokens for instructions
             completion_tokens = cell.model_config.max_tokens
@@ -428,16 +525,18 @@ class TestRunner:
             total_prompt_tokens += prompt_tokens
             total_completion_tokens += completion_tokens
             total_cost += cost
-
-            model_key = f"{cell.model_config.provider}/{cell.model_config.model}"
             by_model[model_key] = by_model.get(model_key, 0.0) + cost
 
+        # Convert sets → sorted lists for serialisation
+        skipped_sorted = {k: sorted(v) for k, v in skipped_by_model.items()}
+
         return CostEstimate(
-            total_cells=len(cells),
+            total_cells=valid_cells,
             estimated_prompt_tokens=total_prompt_tokens,
             estimated_completion_tokens=total_completion_tokens,
             estimated_cost_usd=total_cost,
             breakdown_by_model=by_model,
+            skipped_by_model=skipped_sorted,
         )
 
     # ──────────────────────────────────────────────────────────
@@ -445,28 +544,46 @@ class TestRunner:
     # ──────────────────────────────────────────────────────────
 
     def _build_cells(self, config: "ExperimentConfig") -> list[ExperimentCell]:
-        """Build the full list of experiment cells from config."""
+        """Build the full list of experiment cells from config.
+
+        For multi-needle tasks with a depth-independent distribution (uniform,
+        bookends), the needle placement is identical across all depth_percent
+        values — sweeping depths would repeat the same test.  In that case the
+        depth axis is collapsed to a single representative value (0.5) so the
+        grid only varies over context lengths.  Single-needle tasks always use
+        base_depth directly, so their depth sweep is preserved regardless of
+        the distribution setting.
+        """
+        dist = getattr(config, "depth_distribution", "uniform")
+        _depth_independent = dist in {"uniform", "bookends"}
+
         cells: list[ExperimentCell] = []
-        for model_cfg, context_len, depth, num_needles, trial in itertools.product(
+        for model_cfg, context_len, num_needles, trial in itertools.product(
             config.models,
             config.context_lengths,
-            config.depth_percents,
             config.num_needles,
             range(1, config.trials_per_cell + 1),
         ):
-            # Stable cell ID based on content (for resume deduplication)
-            cell_id = hashlib.sha256(
-                f"{model_cfg.provider}:{model_cfg.model}:{context_len}:{depth}:{num_needles}:{trial}".encode()
-            ).hexdigest()[:16]
+            # Collapse depth sweep when it would produce identical tests.
+            if num_needles > 1 and _depth_independent:
+                depth_values = [0.5]
+            else:
+                depth_values = config.depth_percents
 
-            cells.append(ExperimentCell(
-                context_length=context_len,
-                depth_percent=depth,
-                num_needles=num_needles,
-                trial_number=trial,
-                model_config=model_cfg,
-                cell_id=cell_id,
-            ))
+            for depth in depth_values:
+                # Stable cell ID based on content (for resume deduplication)
+                cell_id = hashlib.sha256(
+                    f"{model_cfg.provider}:{model_cfg.model}:{context_len}:{depth}:{num_needles}:{trial}".encode()
+                ).hexdigest()[:16]
+
+                cells.append(ExperimentCell(
+                    context_length=context_len,
+                    depth_percent=depth,
+                    num_needles=num_needles,
+                    trial_number=trial,
+                    model_config=model_cfg,
+                    cell_id=cell_id,
+                ))
         return cells
 
     # ──────────────────────────────────────────────────────────
@@ -482,6 +599,7 @@ class TestRunner:
     ) -> ResultRecord:
         """Run a single cell with exponential backoff retry."""
         last_error: Optional[Exception] = None
+        last_partial_meta: dict = {}
 
         for attempt in range(config.retry_attempts + 1):
             if attempt > 0:
@@ -497,21 +615,19 @@ class TestRunner:
                 if self._storage:
                     await self._storage.save_result(result)  # type: ignore[attr-defined]
                 return result
+            except _CellError as e:
+                last_error = e.cause
+                last_partial_meta = e.partial_meta
+                if _is_non_transient(e.cause):
+                    break
             except asyncio.TimeoutError:
                 last_error = TimeoutError(
                     f"Cell timed out after {config.timeout_seconds}s"
                 )
             except Exception as e:
+                # Error before partial_meta was built (e.g. provider not found)
                 last_error = e
-                # Don't retry on non-transient errors
-                err_str = str(e).lower()
-                if (
-                    "invalid_api_key" in err_str
-                    or "401" in str(e)
-                    or isinstance(e, ImportError)
-                    or "not installed" in err_str
-                    or "modulenotfounderror" in type(e).__name__.lower()
-                ):
+                if _is_non_transient(e):
                     break
 
         # All retries exhausted
@@ -522,6 +638,7 @@ class TestRunner:
             score=0.0,
             is_correct=False,
             error=str(last_error),
+            metadata=last_partial_meta,
         )
         if self._storage:
             await self._storage.save_result(result)  # type: ignore[attr-defined]
@@ -548,20 +665,55 @@ class TestRunner:
                 f"Available: {list(providers.keys())}"
             )
 
+        # Pre-flight: skip cells that exceed the model's advertised context window.
+        # list_models() returns a static list (no I/O) so this is cheap.
+        _known = {m.model_id: m for m in provider.list_models()}
+        _minfo = _known.get(cell.model_config.model)
+        if _minfo is not None and cell.context_length > _minfo.max_context_tokens:
+            raise ValueError(
+                f"context_length_exceeded: requested {cell.context_length:,} tokens but "
+                f"{cell.model_config.model} supports at most {_minfo.max_context_tokens:,} tokens. "
+                "Cell skipped — reduce context_lengths or choose a model with a larger context window."
+            )
+
         # Build components
-        needle_factory = NeedleFactory()
+        # Seed needle generation from (experiment, model, trial) so the SAME needle
+        # is used across all (context_length × depth_percent) cells for a given trial.
+        # This is the correct NIAH methodology: hold the needle constant, vary the haystack.
+        needle_seed = int(hashlib.sha256(
+            f"{exp_id}:{cell.model_config.provider}:{cell.model_config.model}:{cell.trial_number}".encode()
+        ).hexdigest(), 16) % (2 ** 31)
+        needle_factory = NeedleFactory(seed=needle_seed)
         haystack_builder = HaystackBuilder()
         injector = Injector()
         evaluator = Evaluator(
             judge_provider=config.scoring.judge_provider,
-            judge_model=config.scoring.judge_model or "claude-3-5-haiku-20241022",
+            judge_model=config.scoring.judge_model or "claude-haiku-4-5-20251001",
         )
 
         # Get task handler
         task = get_task(config.task_type, config)
 
-        # Generate needles
-        needles, expected = task.generate_needles(needle_factory, cell.num_needles)
+        # Generate needles — use the user-defined library when present,
+        # otherwise fall back to synthetic generation via the factory.
+        if config.custom_needles:
+            from haystackbench.core.needle import Needle as _Needle
+            pool = config.custom_needles
+            start = needle_seed % len(pool)
+            selected_specs = [pool[(start + i) % len(pool)] for i in range(cell.num_needles)]
+            needles = [
+                _Needle(
+                    text=spec.needle_text,
+                    entity="",
+                    attribute="",
+                    value=spec.expected_answer,
+                    question=spec.question,
+                )
+                for spec in selected_specs
+            ]
+            expected = needles[0].value if cell.num_needles == 1 else [n.value for n in needles]
+        else:
+            needles, expected = task.generate_needles(needle_factory, cell.num_needles)
 
         # Build haystack
         haystack = haystack_builder.build(
@@ -586,23 +738,38 @@ class TestRunner:
         prompt = task.build_prompt(document, needles)
         system_prompt = task.build_system_prompt()
 
-        # Check cache
-        cache_key = None
-        if self._cache and config.cache_responses:
-            cache_key = hashlib.sha256(
-                f"{cell.model_config.provider}:{cell.model_config.model}:{prompt}".encode()
-            ).hexdigest()
-            cached = await self._cache.get(cache_key)  # type: ignore[attr-defined]
-            if cached is not None:
-                response = cached
-                logger.debug("Cache hit for cell %s", cell.cell_id)
-            else:
-                response = None
+        # Build partial metadata NOW (before the API call) so that it survives
+        # a provider failure and can be attached to an error ResultRecord.
+        needle_texts = [n.text for n in needles]
+        expected_str = expected if isinstance(expected, str) else ", ".join(str(e) for e in expected)
+        injection_depths = [f"{pt.actual_depth:.0%}" for pt in document.injection_points]
+        _parts = prompt.split("</document>\n\n", 1)
+        question_text = _parts[1] if len(_parts) > 1 else ""
+        # Cap the stored haystack text just past the deepest injection point so
+        # that all needle sentences are always visible in the UI, regardless of
+        # context length.  A fixed 300K-char cap previously cut off needles placed
+        # deep in large-context documents (e.g. 8 uniform needles at 200K tokens:
+        # last needle is at ~95% depth ≈ 860K chars, but the cap was only 300K).
+        # Hard ceiling of 2M chars to avoid extremely large SQLite blobs.
+        if document.injection_points:
+            last_needle_end = max(
+                p.char_position + len(p.needle_text)
+                for p in document.injection_points
+            )
+            _haystack_cap = min(last_needle_end + 2_000, 5_000_000)
         else:
-            response = None
+            _haystack_cap = 300_000
+        partial_meta: dict = {
+            "needle_texts": needle_texts,
+            "expected_answer": expected_str,
+            "actual_depths": injection_depths,
+            "question": question_text,
+            "haystack_text": document.text[:_haystack_cap],
+        }
 
-        # Call provider if not cached
-        if response is None:
+        # Everything from here on can fail — wrap so partial_meta is preserved.
+        try:
+            # Call provider
             start = time.monotonic()
             response = await asyncio.wait_for(
                 provider.complete(
@@ -616,28 +783,30 @@ class TestRunner:
             )
             latency_ms = int((time.monotonic() - start) * 1000)
 
-            if self._cache and config.cache_responses and cache_key:
-                await self._cache.set(cache_key, response)  # type: ignore[attr-defined]
-        else:
-            latency_ms = 0
+            # Treat an empty model response as an error — it means either the
+            # model refused, was filtered, or returned no usable content.
+            if not response.content:
+                raise ValueError(
+                    f"Model returned empty response "
+                    f"(model={cell.model_config.model}, provider={cell.model_config.provider}). "
+                    "This may indicate content filtering or an unsupported model."
+                )
 
-        # Evaluate
-        scoring_method = config.scoring.method
-        if scoring_method == "auto":
-            scoring_method = task.default_scoring_method
+            # Evaluate
+            scoring_method = config.scoring.method
+            if scoring_method == "auto":
+                scoring_method = task.default_scoring_method
 
-        eval_result = await task.evaluate_response(
-            response=response.content,
-            expected=expected,
-            evaluator=evaluator,
-            provider=provider,
-            method=scoring_method,
-        )
+            eval_result = await task.evaluate_response(
+                response=response.content,
+                expected=expected,
+                evaluator=evaluator,
+                provider=provider,
+                method=scoring_method,
+            )
 
-        # Capture needle details for result inspection
-        needle_texts = [n.text for n in needles]
-        expected_str = expected if isinstance(expected, str) else ", ".join(str(e) for e in expected)
-        injection_depths = [f"{pt.actual_depth:.0%}" for pt in document.injection_points]
+        except Exception as e:
+            raise _CellError(e, partial_meta) from e
 
         return ResultRecord(
             experiment_id=exp_id,
@@ -647,12 +816,10 @@ class TestRunner:
             response_text=response.content,
             prompt_tokens=response.prompt_tokens,
             completion_tokens=response.completion_tokens,
-            latency_ms=latency_ms if response is not None else 0,
+            latency_ms=latency_ms,
             metadata={
+                **partial_meta,
                 "evaluation_explanation": eval_result.explanation,
-                "needle_texts": needle_texts,
-                "expected_answer": expected_str,
-                "actual_depths": injection_depths,
             },
         )
 

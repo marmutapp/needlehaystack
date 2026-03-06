@@ -120,10 +120,13 @@ Key classes:
 
 Key behaviors:
 - Builds the full grid of (context_length, depth, num_needles, trial, model) tuples
+- **Depth-sweep deduplication**: for `uniform` and `bookends` distributions with `num_needles > 1`, needle placement is identical across all depths — `_build_cells()` collapses the depth axis to a single value (0.5), eliminating redundant cells
+- **Context window pre-flight**: before each API call, checks the model's `max_context_tokens`; cells that exceed it raise a non-retriable error and are recorded as skipped
 - Respects `max_concurrency` via `asyncio.Semaphore`
 - Saves each `ResultRecord` to SQLite immediately after completion
 - On resume, queries SQLite for existing results and skips those cells
 - Emits progress events via callback for WebSocket streaming
+- Needle generation is seeded from `(experiment_id, model, trial)` so the same needle is used across all (context_length × depth) cells for a given trial — holding the needle constant while varying the haystack
 
 ---
 
@@ -218,11 +221,12 @@ Each provider has a configurable `requests_per_minute` limit. The runner enforce
 
 #### `schema.py`
 All Pydantic v2 models:
-- `ExperimentConfig` — top-level experiment configuration
+- `ExperimentConfig` — top-level experiment configuration, including `depth_distribution` and `custom_needles`
 - `NeedleConfig` — needle generation parameters
 - `HaystackConfig` — haystack source and construction parameters
 - `ModelConfig` — provider + model ID + per-model overrides
 - `ScoringConfig` — scoring method and judge model
+- `CustomNeedleSpec` — needle text, expected answer, optional label and custom question; embedded in `ExperimentConfig.custom_needles` so experiments are self-contained
 
 #### `defaults.py`
 Default values for all config fields. Centralized so they're easy to find and modify.
@@ -231,7 +235,15 @@ Default values for all config fields. Centralized so they're easy to find and mo
 Named preset configurations returned as `ExperimentConfig` instances:
 - `get_preset(name: str) -> ExperimentConfig`
 
-Presets: `quick`, `standard`, `full`, `needlebench_32k`, `needlebench_128k`
+Presets: `quick`, `standard`, `full`, `large_context`, `needlebench_32k`, `needlebench_128k`, `needlebench_1m`
+
+| Preset | Context lengths | Depths | Cells/model |
+|--------|----------------|--------|-------------|
+| `quick` | 4K, 16K, 65K | 5 | 15 |
+| `standard` | 4K–131K (6) | 11 | 66 |
+| `full` | 4K–1M (9) | 21 | 567 |
+| `large_context` | 128K–1M (4) | 11 | 44 |
+| `needlebench_1m` | 4K–1M (7) | 11 | 77 |
 
 ---
 
@@ -258,7 +270,40 @@ class ResultStore:
     async def load_experiment(self, experiment_id: str) -> ExperimentRecord
     async def list_experiments(self) -> List[ExperimentSummary]
     async def update_experiment_status(self, id, status, completed_cells) -> None
+    async def update_experiment_summary(self, id, accuracy, cells_correct,
+                                        elapsed_seconds, cost_usd) -> None
 ```
+
+The `experiments` table carries summary columns (`accuracy`, `cells_correct`, `elapsed_seconds`, `cost_usd`) that are populated by `update_experiment_summary()` after a run completes. The `config_json` column is denormalised in `GET /api/experiments/{id}` to expose `task_type`, `haystack_source`, and `models` directly.
+
+Cell results carry a `metadata_json` blob with: `needle_texts`, `expected_answer`, `actual_depths`, `question`, and a truncated `haystack_text` — enabling the cell detail view without re-running.
+
+#### `custom_models.py`
+```python
+class CustomModelStore:
+    async def init_db(self) -> None
+    async def list_models(self) -> List[dict]
+    async def add_model(self, provider, model_id, display_name,
+                        max_context_tokens, ...) -> dict
+    async def delete_model(self, provider, model_id) -> bool
+    async def context_window_map(self) -> dict[str, dict[str, int]]
+```
+
+Stores user-defined models in the `custom_models` table (shared DB). `context_window_map()` is used by cost estimation and context-guardrail logic to extend the static provider model lists.
+
+#### `custom_needles.py`
+```python
+class CustomNeedleStore:
+    async def init_db(self) -> None
+    async def list_needles(self) -> List[dict]
+    async def add_needle(self, needle_text, expected_answer,
+                         name, question) -> dict
+    async def update_needle(self, needle_id, ...) -> bool
+    async def delete_needle(self, needle_id) -> bool
+    async def get_needles_by_ids(self, ids: List[int]) -> List[dict]
+```
+
+Stores reusable needle/answer pairs in the `custom_needles` table. When an experiment is created with custom needle IDs, the runner embeds the full `CustomNeedleSpec` objects into `ExperimentConfig.custom_needles` so the experiment remains self-contained.
 
 #### `cache.py`
 ```python
@@ -328,8 +373,9 @@ FastAPI application with:
 Route organization:
 - `routes/models.py` — provider and credential management
 - `routes/tests.py` — experiment CRUD and execution control
-- `routes/results.py` — results retrieval and export
+- `routes/results.py` — results retrieval and export; includes `GET /{id}/cells` for per-cell detail
 - `routes/haystacks.py` — haystack management
+- `routes/settings.py` — custom model and custom needle CRUD (`/api/settings/models`, `/api/settings/needles`)
 - `websocket.py` — WebSocket connection manager
 
 ---
@@ -395,15 +441,17 @@ TestRunner.run_experiment()
         ▼ (for each remaining cell, concurrently)
 TestRunner._run_cell(cell)
         │
-        ├── NeedleFactory.generate_*() → Needle(s)
+        ├── Pre-flight: check cell.context_length ≤ model.max_context_tokens
+        ├── NeedleFactory.generate_*() — or load from CustomNeedleSpec pool
         ├── HaystackBuilder.build() → Haystack (cached)
-        ├── Injector.inject_at_depth() → InjectedDocument
+        ├── Task.compute_depths() → depth list (respects depth_distribution)
+        ├── Injector.inject_multiple() → InjectedDocument
         ├── Task.build_prompt() → str
         ├── ResponseCache.get() → hit? return cached
         ├── Provider.complete() → ProviderResponse
         ├── ResponseCache.set() → cache response
-        ├── Evaluator.score_response() → EvaluationResult
-        ├── ResultStore.save_result() → persist
+        ├── Evaluator.score_response() → EvaluationResult (auto/numeric/substring)
+        ├── ResultStore.save_result() → persist (with metadata: needle, expected, depths)
         └── progress_callback(progress_event) → WebSocket broadcast
 ```
 
@@ -459,7 +507,7 @@ Code defaults (config/defaults.py)
 | Rate limit (429) | Respect Retry-After header, then continue |
 | Credential missing | Raise `CredentialError` with actionable message |
 | Model not available | Raise `ModelNotFoundError` with list of available models |
-| Token limit exceeded | Reduce context length or raise `ContextTooLongError` |
+| Context length exceeded | Pre-flight check skips cell before API call; non-retriable; recorded in `skipped_by_model` in cost estimate |
 | Network timeout | Retry with backoff |
 | Invalid config | Pydantic `ValidationError` with field-level error messages |
 | SQLite error | Log error, mark experiment as failed, preserve existing data |

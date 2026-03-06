@@ -21,6 +21,7 @@ from ui.backend.routes import models as models_router
 from ui.backend.routes import tests as tests_router
 from ui.backend.routes import results as results_router
 from ui.backend.routes import haystacks as haystacks_router
+from ui.backend.routes import settings as settings_router
 from ui.backend.websocket import router as ws_router
 
 logger = logging.getLogger(__name__)
@@ -32,13 +33,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from haystackbench.storage.results import ResultStore
     from haystackbench.storage.credentials import CredentialStore
     from haystackbench.storage.cache import ResponseCache
+    from haystackbench.storage.custom_models import CustomModelStore
+    from haystackbench.storage.custom_needles import CustomNeedleStore
 
     result_store = ResultStore()
     await result_store.init_db()
 
+    custom_model_store = CustomModelStore()
+    await custom_model_store.init_db()
+
+    custom_needle_store = CustomNeedleStore()
+    await custom_needle_store.init_db()
+
     app.state.result_store = result_store
     app.state.credential_store = CredentialStore()
     app.state.response_cache = ResponseCache()
+    app.state.custom_model_store = custom_model_store
+    app.state.custom_needle_store = custom_needle_store
     app.state.active_experiments: dict = {}
 
     logger.info("HaystackBench backend started")
@@ -65,6 +76,7 @@ app.include_router(models_router.router, prefix="/api/providers", tags=["provide
 app.include_router(tests_router.router, prefix="/api/experiments", tags=["experiments"])
 app.include_router(results_router.router, prefix="/api/results", tags=["results"])
 app.include_router(haystacks_router.router, prefix="/api/haystacks", tags=["haystacks"])
+app.include_router(settings_router.router, prefix="/api/settings", tags=["settings"])
 app.include_router(ws_router, tags=["websocket"])
 
 

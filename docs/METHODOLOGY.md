@@ -84,12 +84,14 @@ $$\text{S-RT Score} = \frac{1}{|\mathcal{L}| \cdot |\mathcal{D}|} \sum_{i,j} s_{
 
 **Depth Distribution Strategies:**
 
-| Strategy | Formula |
-|----------|---------|
-| Uniform | $d_k = \frac{k-1}{N-1}$ for $k = 1,...,N$ |
-| Random | $d_k \sim \text{Uniform}(0, 1)$, sampled without replacement |
-| Clustered | Needles grouped in $\lfloor N/3 \rfloor$ clusters |
-| Bookends | $d_1 = 0.05$, $d_N = 0.95$, rest uniform |
+| Strategy | Formula | Depth axis |
+|----------|---------|------------|
+| Uniform | $d_k = 0.05 + \frac{0.9(k-1)}{N-1}$ for $k = 1,...,N$ | Collapsed to single value† |
+| Centered | Needles span $[\text{base\_depth} - \delta, \text{base\_depth} + \delta]$ | Swept (base depth varies) |
+| Random | $d_k \sim \text{Uniform}(0.05, 0.95)$, sorted | Swept (new sample each cell) |
+| Bookends | $d_1 = 0.05$, $d_N = 0.95$, interior points uniform | Collapsed to single value† |
+
+† **Depth-sweep deduplication:** For `uniform` and `bookends`, needle placement is identical regardless of which `depth_percent` value is the "base". Running the full depth grid would repeat the same test. HaystackBench therefore collapses the depth axis to a single representative value (0.5) when `num_needles > 1` and the distribution is `uniform` or `bookends`. This reduces cell count by a factor equal to `len(depth_percents)` for these configurations. The `centered` and `random` strategies are unaffected — `centered` uses `base_depth` as the cluster centre (so the depth sweep is meaningful), and `random` produces a different layout each call.
 
 **Scoring (Partial Credit):**
 $$s_{\text{M-RT}}(r, \{n_1,...,n_N\}) = \frac{1}{N} \sum_{k=1}^{N} s_{\text{S-RT}}(r, n_k)$$
@@ -277,7 +279,18 @@ code:
   length: 8
 ```
 
-### 4.3 Relational Needles (ATC)
+### 4.3 Custom Needle Library
+
+Users can define their own needle/expected-answer pairs in the Settings UI. These are stored in a persistent library and can be selected per-experiment from the wizard.
+
+When custom needles are selected:
+- The full `(needle_text, expected_answer, question)` tuples are embedded into the experiment config at creation time, making the experiment self-contained
+- If `num_needles > 1`, the pool is cycled cyclically across cells (e.g., 2 custom needles used for a 3-needle cell: needle 0, needle 1, needle 0)
+- Each cell's starting position in the pool is seeded from `(experiment_id, model, trial)`, keeping the needle assignment consistent across (context_length × depth) for a given trial
+
+Custom needles are suited for domain-specific evaluation (e.g., medical codes, legal citations, product IDs) where synthetic abstract needles may not reflect real retrieval difficulty.
+
+### 4.4 Relational Needles (ATC)
 
 Generated algorithmically from a graph structure:
 ```python
@@ -381,9 +394,9 @@ score = 1.0 if |parsed - expected| / max(|expected|, 1) < 0.01 else 0.0
 
 ### 6.6 Scoring Method Selection
 
-| Task | Recommended Scorer | Notes |
-|------|--------------------|-------|
-| S-RT | substring | Simple, fast |
+| Task | Default Scorer | Notes |
+|------|---------------|-------|
+| S-RT | auto | Auto-selects: numeric (1% relative tolerance) for float/int values, substring otherwise. Handles model rounding correctly. |
 | M-RT | substring (per needle) | Applied to each needle independently |
 | M-RS | numeric → LLM judge | Numeric first, fall back to LLM judge |
 | ATC | exact | Entity names are unambiguous |
@@ -391,6 +404,8 @@ score = 1.0 if |parsed - expected| / max(|expected|, 1) < 0.01 else 0.0
 | KV | exact | Values are designed to be exact |
 | Conflicting | categorical | Parse which value was chosen |
 | Distractor | exact | Must get precisely the right entity's value |
+
+The `auto` method (used by S-RT) calls `_parse_numeric()` on the expected answer; if it parses as a float, the response is scored numerically with 1% relative tolerance. This correctly handles cases where a model responds with a rounded value (e.g., expected `732.57`, response `733`) or adds units (`732.57 M⁻¹`).
 
 ---
 
@@ -535,7 +550,7 @@ If you use HaystackBench in research, please cite:
 @software{haystackbench2025,
   title  = {HaystackBench: A Comprehensive NIAH Evaluation Framework for Large Language Models},
   year   = {2025},
-  url    = {https://github.com/YOUR_ORG/haystackbench},
+  url    = {https://github.com/marmutapp/needlehaystack},
   note   = {Open-source software}
 }
 ```

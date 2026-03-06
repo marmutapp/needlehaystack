@@ -80,10 +80,10 @@ class OpenAIProvider(BaseProvider):
 
         kwargs: dict = {
             "model": model,
-            "max_tokens": max_tokens,
+            "max_completion_tokens": max_tokens,
             "messages": messages,
         }
-        # o3-mini and similar reasoning models don't support temperature
+        # Reasoning models (o-series) don't support temperature
         if not model.startswith("o"):
             kwargs["temperature"] = temperature
 

@@ -27,10 +27,26 @@ class SingleRetrievalTask(BaseTask):
         needles: list["Needle"],
     ) -> str:
         needle = needles[0]
+        if needle.question:
+            # User supplied a fully custom question
+            question_line = needle.question
+        elif not needle.entity:
+            # Custom needle without an explicit question — ask for the value
+            # mentioned in the needle text (truncated for readability)
+            snippet = needle.text[:100].rstrip()
+            ellipsis = "…" if len(needle.text) > 100 else ""
+            question_line = (
+                f'what value is stated in the following: "{snippet}{ellipsis}"? '
+                f"Provide only the value, nothing else."
+            )
+        else:
+            question_line = (
+                f"what is the {needle.attribute} of {needle.entity}? "
+                f"Provide only the value, nothing else."
+            )
         return (
             f"<document>\n{document.text}\n</document>\n\n"
-            f"Based solely on the document above, what is the {needle.attribute} "
-            f"of {needle.entity}? Provide only the value, nothing else."
+            f"Based solely on the document above, {question_line}"
         )
 
     def build_system_prompt(self) -> str:
@@ -46,8 +62,15 @@ class SingleRetrievalTask(BaseTask):
     ) -> "EvaluationResult":
         if method == "llm_judge":
             return await evaluator.score_llm_judge(response, str(expected), provider)
-        return evaluator.score_response(response, str(expected), method)
+        scoring = method
+        if method == "auto":
+            try:
+                float(str(expected))
+                scoring = "numeric"
+            except ValueError:
+                scoring = "substring"
+        return evaluator.score_response(response, str(expected), scoring)
 
     @property
     def default_scoring_method(self) -> str:
-        return "substring"
+        return "auto"

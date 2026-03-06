@@ -46,6 +46,11 @@ def generate_heatmap(
     if not results:
         raise ValueError("No results to plot")
 
+    # Drop context-exceeded skipped cells — they'd appear as bogus 0-score entries
+    results = [r for r in results if not _is_context_exceeded_error(r.get("error") or "")]
+    if not results:
+        raise ValueError("No valid (non-skipped) results to plot")
+
     # Extract unique sorted axes
     context_lengths = sorted({r["context_length"] for r in results})
     depth_percents = sorted({r["depth_percent"] for r in results})
@@ -153,6 +158,20 @@ def _format_tokens(n: int) -> str:
     return str(n)
 
 
+def _is_context_exceeded_error(error: str) -> bool:
+    """Return True if the error string indicates a context-window overflow."""
+    if not error:
+        return False
+    e = error.lower()
+    return (
+        "context_length_exceeded" in e
+        or "prompt is too long" in e
+        or "maximum context length" in e
+        or "exceeds the model's context" in e
+        or "input too long" in e
+    )
+
+
 def heatmap_to_echarts(
     results: list[dict[str, Any]],
     model: str = "",
@@ -166,6 +185,13 @@ def heatmap_to_echarts(
     Returns:
         ECharts option dict (JSON-serializable).
     """
+    if not results:
+        return {}
+
+    # Drop cells that were skipped because they exceed the model's context window.
+    # These weren't actually evaluated — including them would show bogus 0-score cells.
+    results = [r for r in results if not _is_context_exceeded_error(r.get("error") or "")]
+
     if not results:
         return {}
 
@@ -189,28 +215,7 @@ def heatmap_to_echarts(
                 data.append([ci, di, round(score, 4)])
 
     return {
-        "title": {"text": f"NIAH Accuracy — {model}" if model else "NIAH Accuracy"},
-        "tooltip": {
-            "position": "top",
-            "formatter": "function(p) { return p.data[0] + ', ' + p.data[1] + ': ' + (p.data[2]*100).toFixed(1) + '%'; }"
-        },
-        "xAxis": {
-            "type": "category",
-            "data": [_format_tokens(t) for t in context_lengths],
-            "name": "Context Length",
-        },
-        "yAxis": {
-            "type": "category",
-            "data": [f"{int(d*100)}%" for d in depth_percents],
-            "name": "Depth",
-        },
-        "visualMap": {
-            "min": 0, "max": 1,
-            "calculable": True,
-            "orient": "horizontal",
-            "left": "center",
-            "bottom": "5%",
-            "inRange": {"color": ["#e63946", "#f4a261", "#2dc653"]},
-        },
-        "series": [{"type": "heatmap", "data": data, "label": {"show": True, "formatter": "function(p) { return (p.data[2]*100).toFixed(0)+'%'; }"}}],
+        "context_lengths": context_lengths,
+        "depth_percents": [round(d * 100, 1) for d in depth_percents],
+        "data": data,
     }

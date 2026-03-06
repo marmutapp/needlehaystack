@@ -33,9 +33,21 @@ CREATE TABLE IF NOT EXISTS experiments (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     total_cells INTEGER DEFAULT 0,
-    completed_cells INTEGER DEFAULT 0
+    completed_cells INTEGER DEFAULT 0,
+    accuracy REAL,
+    cells_correct INTEGER,
+    elapsed_seconds REAL,
+    cost_usd REAL
 );
 """
+
+# Columns added after initial release — applied via ALTER TABLE so existing DBs upgrade cleanly
+_EXPERIMENTS_MIGRATIONS = [
+    "ALTER TABLE experiments ADD COLUMN accuracy REAL",
+    "ALTER TABLE experiments ADD COLUMN cells_correct INTEGER",
+    "ALTER TABLE experiments ADD COLUMN elapsed_seconds REAL",
+    "ALTER TABLE experiments ADD COLUMN cost_usd REAL",
+]
 
 _CREATE_RESULTS_TABLE = """
 CREATE TABLE IF NOT EXISTS results (
@@ -113,6 +125,14 @@ class ResultStore:
             await db.execute(_CREATE_CACHE_TABLE)
             for idx_sql in _CREATE_INDEXES:
                 await db.execute(idx_sql)
+            # Apply migrations for columns added after initial release.
+            # Each ALTER is wrapped in try/except so it's safe to run on an
+            # existing DB (SQLite raises OperationalError if the column already exists).
+            for migration in _EXPERIMENTS_MIGRATIONS:
+                try:
+                    await db.execute(migration)
+                except Exception:
+                    pass  # Column already exists
             await db.commit()
         self._initialized = True
         logger.debug("Database initialized at %s", self.db_path)
@@ -233,6 +253,36 @@ class ResultStore:
                 "UPDATE experiments SET status=?, completed_cells=?, updated_at=? WHERE id=?",
                 (status, completed_cells, _now(), experiment_id),
             )
+            await db.commit()
+
+    async def update_experiment_summary(
+        self,
+        experiment_id: str,
+        accuracy: float,
+        cells_correct: int,
+        elapsed_seconds: float,
+        cost_usd: float,
+        total_cells: Optional[int] = None,
+    ) -> None:
+        """Persist final summary metrics once an experiment finishes."""
+        await self._ensure_init()
+        async with aiosqlite.connect(self.db_path) as db:
+            if total_cells is not None:
+                await db.execute(
+                    """UPDATE experiments
+                       SET accuracy=?, cells_correct=?, elapsed_seconds=?, cost_usd=?,
+                           total_cells=?, updated_at=?
+                       WHERE id=?""",
+                    (accuracy, cells_correct, elapsed_seconds, cost_usd,
+                     total_cells, _now(), experiment_id),
+                )
+            else:
+                await db.execute(
+                    """UPDATE experiments
+                       SET accuracy=?, cells_correct=?, elapsed_seconds=?, cost_usd=?, updated_at=?
+                       WHERE id=?""",
+                    (accuracy, cells_correct, elapsed_seconds, cost_usd, _now(), experiment_id),
+                )
             await db.commit()
 
     async def list_experiments(self) -> list[dict[str, Any]]:
